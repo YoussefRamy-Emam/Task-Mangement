@@ -28,5 +28,44 @@ namespace Task_Mangement
         {
             this.Close();
         }
+        private List<string> existingMembers = new List<string>
+        {
+            "yousef@gmail.com",
+            "ahmed@gmail.com",
+            "sara@gmail.com",
+            "omar@gmail.com"
+        };
+
+        private void btnSendInvite_Click(object sender, EventArgs e)
+        {
+            errorProviderInvite.Clear();
+            string inviteEmail = txtInviteEmail.Text.Trim();
+
+            
+            if (string.IsNullOrWhiteSpace(inviteEmail) ||
+                !inviteEmail.EndsWith("@gmail.com", StringComparison.OrdinalIgnoreCase) ||
+                inviteEmail.Length <= 10 ||
+                inviteEmail.Contains(" "))
+            {
+                errorProviderInvite.SetError(txtInviteEmail, "Please enter a valid @gmail.com address.");
+                txtInviteEmail.Focus();
+                return;
+            }
+
+            
+            if (existingMembers.Any(email => email.Equals(inviteEmail, StringComparison.OrdinalIgnoreCase)))
+            {
+                errorProviderInvite.SetError(txtInviteEmail, "This email is already invited.");
+                txtInviteEmail.Focus();
+                return;
+            }
+
+            
+            existingMembers.Add(inviteEmail);
+
+            MessageBox.Show($"Invitation sent to {inviteEmail}!", "Success", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            txtInviteEmail.Clear();
+        }
+
     }
 }

@@ -29,9 +29,6 @@
         private void InitializeComponent()
         {
             this.components = new System.ComponentModel.Container();
-            this.newProjectTaskToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
-            this.contextMenuStrip1 = new System.Windows.Forms.ContextMenuStrip(this.components);
-            this.newPersonalTaskToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
             this.plnMainDashboard = new System.Windows.Forms.Panel();
             this.pnlInviteBorder = new System.Windows.Forms.Panel();
             this.pnlInviteCard = new System.Windows.Forms.Panel();
@@ -103,11 +100,11 @@
             this.lblStatusMona = new System.Windows.Forms.Label();
             this.lblRemoveMona = new System.Windows.Forms.Label();
             this.pnlHeader = new System.Windows.Forms.Panel();
+            this.btnCancel = new System.Windows.Forms.Button();
             this.lblTitle = new System.Windows.Forms.Label();
             this.lblSubtitle = new System.Windows.Forms.Label();
             this.btnSave = new System.Windows.Forms.Button();
-            this.btnCancel = new System.Windows.Forms.Button();
-            this.contextMenuStrip1.SuspendLayout();
+            this.errorProviderInvite = new System.Windows.Forms.ErrorProvider(this.components);
             this.plnMainDashboard.SuspendLayout();
             this.pnlInviteBorder.SuspendLayout();
             this.pnlInviteCard.SuspendLayout();
@@ -134,28 +131,8 @@
             this.pnlBadgeMona.SuspendLayout();
             this.pnlStatusMona.SuspendLayout();
             this.pnlHeader.SuspendLayout();
+            ((System.ComponentModel.ISupportInitialize)(this.errorProviderInvite)).BeginInit();
             this.SuspendLayout();
-            // 
-            // newProjectTaskToolStripMenuItem
-            // 
-            this.newProjectTaskToolStripMenuItem.Name = "newProjectTaskToolStripMenuItem";
-            this.newProjectTaskToolStripMenuItem.Size = new System.Drawing.Size(198, 24);
-            this.newProjectTaskToolStripMenuItem.Text = "New Project Task";
-            // 
-            // contextMenuStrip1
-            // 
-            this.contextMenuStrip1.ImageScalingSize = new System.Drawing.Size(20, 20);
-            this.contextMenuStrip1.Items.AddRange(new System.Windows.Forms.ToolStripItem[] {
-            this.newPersonalTaskToolStripMenuItem,
-            this.newProjectTaskToolStripMenuItem});
-            this.contextMenuStrip1.Name = "contextMenuStrip1";
-            this.contextMenuStrip1.Size = new System.Drawing.Size(199, 52);
-            // 
-            // newPersonalTaskToolStripMenuItem
-            // 
-            this.newPersonalTaskToolStripMenuItem.Name = "newPersonalTaskToolStripMenuItem";
-            this.newPersonalTaskToolStripMenuItem.Size = new System.Drawing.Size(198, 24);
-            this.newPersonalTaskToolStripMenuItem.Text = "New Personal Task";
             // 
             // plnMainDashboard
             // 
@@ -272,6 +249,7 @@
             this.btnSendInvite.TabIndex = 8;
             this.btnSendInvite.Text = "Send invite";
             this.btnSendInvite.UseVisualStyleBackColor = false;
+            this.btnSendInvite.Click += new System.EventHandler(this.btnSendInvite_Click);
             // 
             // lblInviteHelper
             // 
@@ -1032,6 +1010,18 @@
             this.pnlHeader.Size = new System.Drawing.Size(1286, 76);
             this.pnlHeader.TabIndex = 74;
             // 
+            // btnCancel
+            // 
+            this.btnCancel.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
+            this.btnCancel.Font = new System.Drawing.Font("Segoe UI", 9F);
+            this.btnCancel.Location = new System.Drawing.Point(1033, 6);
+            this.btnCancel.Name = "btnCancel";
+            this.btnCancel.Size = new System.Drawing.Size(96, 38);
+            this.btnCancel.TabIndex = 74;
+            this.btnCancel.Text = "Cancel";
+            this.btnCancel.UseVisualStyleBackColor = true;
+            this.btnCancel.Click += new System.EventHandler(this.btnCancel_Click);
+            // 
             // lblTitle
             // 
             this.lblTitle.AutoSize = true;
@@ -1073,17 +1063,9 @@
             this.btnSave.UseVisualStyleBackColor = false;
             this.btnSave.Click += new System.EventHandler(this.btnSave_Click);
             // 
-            // btnCancel
+            // errorProviderInvite
             // 
-            this.btnCancel.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
-            this.btnCancel.Font = new System.Drawing.Font("Segoe UI", 9F);
-            this.btnCancel.Location = new System.Drawing.Point(1033, 6);
-            this.btnCancel.Name = "btnCancel";
-            this.btnCancel.Size = new System.Drawing.Size(96, 38);
-            this.btnCancel.TabIndex = 74;
-            this.btnCancel.Text = "Cancel";
-            this.btnCancel.UseVisualStyleBackColor = true;
-            this.btnCancel.Click += new System.EventHandler(this.btnCancel_Click);
+            this.errorProviderInvite.ContainerControl = this;
             // 
             // TeamMember
             // 
@@ -1093,7 +1075,6 @@
             this.Controls.Add(this.plnMainDashboard);
             this.Name = "TeamMember";
             this.Text = "ReportForm";
-            this.contextMenuStrip1.ResumeLayout(false);
             this.plnMainDashboard.ResumeLayout(false);
             this.pnlInviteBorder.ResumeLayout(false);
             this.pnlInviteCard.ResumeLayout(false);
@@ -1130,14 +1111,12 @@
             this.pnlStatusMona.PerformLayout();
             this.pnlHeader.ResumeLayout(false);
             this.pnlHeader.PerformLayout();
+            ((System.ComponentModel.ISupportInitialize)(this.errorProviderInvite)).EndInit();
             this.ResumeLayout(false);
 
         }
 
         #endregion
-        private System.Windows.Forms.ToolStripMenuItem newProjectTaskToolStripMenuItem;
-        private System.Windows.Forms.ContextMenuStrip contextMenuStrip1;
-        private System.Windows.Forms.ToolStripMenuItem newPersonalTaskToolStripMenuItem;
         private System.Windows.Forms.Panel plnMainDashboard;
         private System.Windows.Forms.Panel pnlInviteBorder;
         private System.Windows.Forms.Panel pnlInviteCard;
@@ -1213,5 +1192,6 @@
         private System.Windows.Forms.Label lblSubtitle;
         private System.Windows.Forms.Button btnSave;
         private System.Windows.Forms.Button btnCancel;
+        private System.Windows.Forms.ErrorProvider errorProviderInvite;
     }
 }
