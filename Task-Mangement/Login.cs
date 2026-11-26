@@ -102,41 +102,49 @@ namespace Task_Mangement
             bool isValid = true;
 
 
-            
 
-            if (string.IsNullOrWhiteSpace(textBoxEmail.Text))
+            string email = textBoxEmail.Text.Trim();
+            string password = txtPassword.Text;
+
+            if (string.IsNullOrWhiteSpace(email) || email == "Name@Gmail.com")
             {
                 errorLogin.SetError(textBoxEmail, "Please enter an email address.");
                 isValid = false;
             }
+            else if (!email.EndsWith("@gmail.com", StringComparison.OrdinalIgnoreCase) || email.Length <= 10 || email.Contains(" "))
+            {
+                errorLogin.SetError(textBoxEmail, "Please enter a valid @gmail.com address.");
+                isValid = false;
+            }
 
-            if (txtPassword.Text.Length < 6)
+            if (string.IsNullOrWhiteSpace(password) || password == "P@$$w0rd")
+            {
+                errorLogin.SetError(txtPassword, "Please enter your password.");
+                isValid = false;
+            }
+            else if (password.Length < 6)
             {
                 errorLogin.SetError(txtPassword, "Password must be at least 6 characters long.");
                 isValid = false;
             }
 
-            
             if (!isValid)
             {
-                MessageBox.Show("Please enter correct the Email and Password.", "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
-
-
-            }
-            else
-            {
-                MessageBox.Show("Login successfully.", "success", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                MessageBox.Show("Please enter correct Email and Password.", "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                return; 
             }
 
+            MessageBox.Show("Login successfully.", "Success", MessageBoxButtons.OK, MessageBoxIcon.Information);
 
             this.Hide();
 
             MainBarForm mainForm = new MainBarForm();
             mainForm.ShowDialog();
 
+            txtPassword.Clear();
             this.Show();
 
-            
+
         }
 
         private void checkBox_Remember_CheckedChanged(object sender, EventArgs e)

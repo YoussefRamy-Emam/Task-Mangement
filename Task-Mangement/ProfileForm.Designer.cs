@@ -29,9 +29,6 @@
         private void InitializeComponent()
         {
             this.components = new System.ComponentModel.Container();
-            this.newProjectTaskToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
-            this.contextMenuStrip1 = new System.Windows.Forms.ContextMenuStrip(this.components);
-            this.newPersonalTaskToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
             this.plnProfile = new System.Windows.Forms.Panel();
             this.passwordCard = new System.Windows.Forms.Panel();
             this.checkBox_ShowPass = new System.Windows.Forms.CheckBox();
@@ -69,7 +66,6 @@
             this.completedStatValueLabel = new System.Windows.Forms.Label();
             this.errorProviderUser_Email = new System.Windows.Forms.ErrorProvider(this.components);
             this.errorProviderPass = new System.Windows.Forms.ErrorProvider(this.components);
-            this.contextMenuStrip1.SuspendLayout();
             this.plnProfile.SuspendLayout();
             this.passwordCard.SuspendLayout();
             this.accountCard.SuspendLayout();
@@ -77,27 +73,6 @@
             ((System.ComponentModel.ISupportInitialize)(this.errorProviderUser_Email)).BeginInit();
             ((System.ComponentModel.ISupportInitialize)(this.errorProviderPass)).BeginInit();
             this.SuspendLayout();
-            // 
-            // newProjectTaskToolStripMenuItem
-            // 
-            this.newProjectTaskToolStripMenuItem.Name = "newProjectTaskToolStripMenuItem";
-            this.newProjectTaskToolStripMenuItem.Size = new System.Drawing.Size(198, 24);
-            this.newProjectTaskToolStripMenuItem.Text = "New Project Task";
-            // 
-            // contextMenuStrip1
-            // 
-            this.contextMenuStrip1.ImageScalingSize = new System.Drawing.Size(20, 20);
-            this.contextMenuStrip1.Items.AddRange(new System.Windows.Forms.ToolStripItem[] {
-            this.newPersonalTaskToolStripMenuItem,
-            this.newProjectTaskToolStripMenuItem});
-            this.contextMenuStrip1.Name = "contextMenuStrip1";
-            this.contextMenuStrip1.Size = new System.Drawing.Size(199, 52);
-            // 
-            // newPersonalTaskToolStripMenuItem
-            // 
-            this.newPersonalTaskToolStripMenuItem.Name = "newPersonalTaskToolStripMenuItem";
-            this.newPersonalTaskToolStripMenuItem.Size = new System.Drawing.Size(198, 24);
-            this.newPersonalTaskToolStripMenuItem.Text = "New Personal Task";
             // 
             // plnProfile
             // 
@@ -113,7 +88,7 @@
             this.plnProfile.Controls.Add(this.summaryCard);
             this.plnProfile.Location = new System.Drawing.Point(261, -4);
             this.plnProfile.Name = "plnProfile";
-            this.plnProfile.Size = new System.Drawing.Size(1122, 760);
+            this.plnProfile.Size = new System.Drawing.Size(1122, 775);
             this.plnProfile.TabIndex = 3;
             // 
             // passwordCard
@@ -133,7 +108,7 @@
             this.passwordCard.Location = new System.Drawing.Point(392, 461);
             this.passwordCard.Margin = new System.Windows.Forms.Padding(3, 4, 3, 4);
             this.passwordCard.Name = "passwordCard";
-            this.passwordCard.Size = new System.Drawing.Size(702, 412);
+            this.passwordCard.Size = new System.Drawing.Size(702, 417);
             this.passwordCard.TabIndex = 7;
             // 
             // checkBox_ShowPass
@@ -179,10 +154,10 @@
             this.currentPasswordTextBox.Location = new System.Drawing.Point(25, 92);
             this.currentPasswordTextBox.Margin = new System.Windows.Forms.Padding(3, 4, 3, 4);
             this.currentPasswordTextBox.Name = "currentPasswordTextBox";
-            this.currentPasswordTextBox.PasswordChar = '●';
             this.currentPasswordTextBox.Size = new System.Drawing.Size(644, 30);
             this.currentPasswordTextBox.TabIndex = 2;
             this.currentPasswordTextBox.Text = "Current123";
+            this.currentPasswordTextBox.UseSystemPasswordChar = true;
             // 
             // newPasswordLabel
             // 
@@ -202,10 +177,10 @@
             this.newPasswordTextBox.Location = new System.Drawing.Point(25, 191);
             this.newPasswordTextBox.Margin = new System.Windows.Forms.Padding(3, 4, 3, 4);
             this.newPasswordTextBox.Name = "newPasswordTextBox";
-            this.newPasswordTextBox.PasswordChar = '●';
             this.newPasswordTextBox.Size = new System.Drawing.Size(317, 30);
             this.newPasswordTextBox.TabIndex = 4;
             this.newPasswordTextBox.Text = "Newpass123";
+            this.newPasswordTextBox.UseSystemPasswordChar = true;
             // 
             // confirmPasswordLabel
             // 
@@ -226,10 +201,10 @@
             this.confirmPasswordTextBox.Location = new System.Drawing.Point(391, 191);
             this.confirmPasswordTextBox.Margin = new System.Windows.Forms.Padding(3, 4, 3, 4);
             this.confirmPasswordTextBox.Name = "confirmPasswordTextBox";
-            this.confirmPasswordTextBox.PasswordChar = '●';
             this.confirmPasswordTextBox.Size = new System.Drawing.Size(278, 30);
             this.confirmPasswordTextBox.TabIndex = 6;
             this.confirmPasswordTextBox.Text = "Different123";
+            this.confirmPasswordTextBox.UseSystemPasswordChar = true;
             // 
             // passwordHelpLabel
             // 
@@ -547,12 +522,11 @@
             this.AutoScaleDimensions = new System.Drawing.SizeF(8F, 16F);
             this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
             this.AutoScroll = true;
-            this.ClientSize = new System.Drawing.Size(1382, 753);
+            this.ClientSize = new System.Drawing.Size(1382, 768);
             this.Controls.Add(this.plnProfile);
             this.Name = "ProfileForm";
             this.Text = "ProfileForm";
             this.Load += new System.EventHandler(this.ProfileForm_Load);
-            this.contextMenuStrip1.ResumeLayout(false);
             this.plnProfile.ResumeLayout(false);
             this.plnProfile.PerformLayout();
             this.passwordCard.ResumeLayout(false);
@@ -568,10 +542,6 @@
         }
 
         #endregion
-
-        private System.Windows.Forms.ToolStripMenuItem newProjectTaskToolStripMenuItem;
-        private System.Windows.Forms.ContextMenuStrip contextMenuStrip1;
-        private System.Windows.Forms.ToolStripMenuItem newPersonalTaskToolStripMenuItem;
         private System.Windows.Forms.Panel plnProfile;
         private System.Windows.Forms.Panel summaryCard;
         private System.Windows.Forms.Label avatarLabel;

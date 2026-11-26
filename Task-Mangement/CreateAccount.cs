@@ -72,41 +72,59 @@ namespace Task_Mangement
             ErrorCreateAcc.Clear();
             bool isValid = true;
 
-            
-            if (string.IsNullOrWhiteSpace(txtUserName.Text))
+            string userName = txtUserName.Text.Trim();
+            string email = txtemail.Text.Trim();
+            string password = txtPassword.Text;
+            string confirmPassword = txtConfirmPassword.Text;
+
+            if (string.IsNullOrWhiteSpace(userName) || userName == "Your name")
             {
                 ErrorCreateAcc.SetError(txtUserName, "Please enter a username.");
                 isValid = false;
             }
 
-            if (string.IsNullOrWhiteSpace(txtemail.Text))
+            if (string.IsNullOrWhiteSpace(email) || email == "Name@Gmail.com")
             {
                 ErrorCreateAcc.SetError(txtemail, "Please enter an email address.");
                 isValid = false;
             }
-
-            if (txtPassword.Text.Length < 6)
+            else if (!email.EndsWith("@gmail.com", StringComparison.OrdinalIgnoreCase) || email.Length <= 10 || email.Contains(" "))
             {
-                ErrorCreateAcc.SetError(txtPassword, "Password must be at least 6 characters long.");
+                ErrorCreateAcc.SetError(txtemail, "Please enter a valid @gmail.com address.");
                 isValid = false;
             }
 
-            if (txtPassword.Text != txtConfirmPassword.Text)
+            if (string.IsNullOrWhiteSpace(password) || password == "P@$$w0rd")
+            {
+                ErrorCreateAcc.SetError(txtPassword, "Please enter a password.");
+                isValid = false;
+            }
+            else if (password.Length < 8)
+            {
+                ErrorCreateAcc.SetError(txtPassword, "Password must be at least 8 characters long.");
+                isValid = false;
+            }
+
+            if (string.IsNullOrWhiteSpace(confirmPassword) || confirmPassword == "P@$$w0rd")
+            {
+                ErrorCreateAcc.SetError(txtConfirmPassword, "Please confirm your password.");
+                isValid = false;
+            }
+            else if (password != confirmPassword)
             {
                 ErrorCreateAcc.SetError(txtConfirmPassword, "Passwords do not match.");
                 isValid = false;
             }
-            if(!isValid)
+
+            if (!isValid)
             {
-                MessageBox.Show("Please correct the errors and try again. \n All fields must be filled in, and the password must be at least 8 characters long.", "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
-                
-                
+                MessageBox.Show("Please correct the errors and try again.\nAll fields must be filled in, and the password must be at least 8 characters long.", "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
             else
             {
-                MessageBox.Show("Account created successfully; please log in.", "success", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                MessageBox.Show("Account created successfully; please log in.", "Success", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                this.Close();
             }
-            this.Close();   
         }
 
         private void txtUserName_TextChanged(object sender, EventArgs e)

@@ -65,28 +65,53 @@ namespace Task_Mangement
         private void saveChangesButton_Click(object sender, EventArgs e)
         {
             errorProviderUser_Email.Clear();
+
             bool isValid = true;
 
-            // 2. التحقق من حقل الاسم الكامل (Full Name)
-            if (string.IsNullOrWhiteSpace(fullNameTextBox.Text))
+            string fullName = fullNameTextBox.Text.Trim();
+            string username = usernameTextBox.Text.Trim();
+            string email = emailTextBox.Text.Trim();
+
+            if (string.IsNullOrWhiteSpace(fullName))
             {
                 errorProviderUser_Email.SetError(fullNameTextBox, "Please enter your full name.");
                 isValid = false;
             }
+            else if (fullName.Length < 3)
+            {
+                errorProviderUser_Email.SetError(fullNameTextBox, "Full name must be at least 3 characters.");
+                isValid = false;
+            }
 
-            // 3. التحقق من حقل اسم المستخدم (Username)
-            if (string.IsNullOrWhiteSpace(usernameTextBox.Text))
+            if (string.IsNullOrWhiteSpace(username))
             {
                 errorProviderUser_Email.SetError(usernameTextBox, "Please enter a username.");
                 isValid = false;
             }
-
-            // 4. التحقق من حقل البريد الإلكتروني (Email)
-            if (string.IsNullOrWhiteSpace(emailTextBox.Text) || !emailTextBox.Text.Contains("@"))
+            else if (username.Contains(" "))
             {
-                errorProviderUser_Email.SetError(emailTextBox, "Please enter a valid email address.");
+                errorProviderUser_Email.SetError(usernameTextBox, "Username cannot contain spaces.");
                 isValid = false;
             }
+
+            if (string.IsNullOrWhiteSpace(email))
+            {
+                errorProviderUser_Email.SetError(emailTextBox, "Please enter your email address.");
+                isValid = false;
+            }
+            else if (!email.EndsWith("@gmail.com", StringComparison.OrdinalIgnoreCase) || email.Length <= 10 || email.Contains(" "))
+            {
+                errorProviderUser_Email.SetError(emailTextBox, "Please enter a valid @gmail.com address.");
+                isValid = false;
+            }
+
+            if (!isValid)
+            {
+                MessageBox.Show("Please correct the highlighted errors and try again.", "Validation Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                return;
+            }
+
+            MessageBox.Show("Changes saved successfully!", "Success", MessageBoxButtons.OK, MessageBoxIcon.Information);
 
         }
 
@@ -96,43 +121,58 @@ namespace Task_Mangement
             errorProviderPass.Clear();
             bool isValidPass = true;
 
-            if (currentPasswordTextBox.Text == newPasswordTextBox.Text)
-            {
-                MessageBox.Show("Please enter diffrent password this same password.", "Validation Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            string currentPass = currentPasswordTextBox.Text;
+            string newPass = newPasswordTextBox.Text;
+            string confirmPass = confirmPasswordTextBox.Text;
 
+            if (string.IsNullOrWhiteSpace(currentPass))
+            {
+                errorProviderPass.SetError(currentPasswordTextBox, "Please enter your current password.");
+                isValidPass = false;
+            }
+
+            //--------------------------------------------
+            if (string.IsNullOrWhiteSpace(newPass))
+            {
+                errorProviderPass.SetError(newPasswordTextBox, "Please enter a new password.");
+                isValidPass = false;
+            }
+            else if (newPass.Length < 8 || !newPass.Any(char.IsLetter) || !newPass.Any(char.IsDigit))
+            {
+                errorProviderPass.SetError(newPasswordTextBox, "Use at least 8 characters, with a letter and a number.");
+                isValidPass = false;
+            }
+            else if (currentPass == newPass)
+            {
+                errorProviderPass.SetError(newPasswordTextBox, "Please enter a different password from the current one.");
+                isValidPass = false;
+            }
+
+            // ---------------------------------------------
+            if (string.IsNullOrWhiteSpace(confirmPass))
+            {
+                errorProviderPass.SetError(confirmPasswordTextBox, "Please confirm your new password.");
+                isValidPass = false;
+            }
+            else if (newPass != confirmPass)
+            {
+                errorProviderPass.SetError(confirmPasswordTextBox, "Passwords do not match.");
+                isValidPass = false;
+            }
+
+            // ---------------------------------------------
+            if (!isValidPass)
+            {
+                MessageBox.Show("Please correct the highlighted errors and try again.", "Validation Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
             else
             {
-                if (!string.IsNullOrEmpty(newPasswordTextBox.Text) || !string.IsNullOrEmpty(confirmPasswordTextBox.Text))
-                {
-                    if (newPasswordTextBox.Text.Length < 8)
-                    {
-                        errorProviderUser_Email.SetError(newPasswordTextBox, "Password must be at least 8 characters long.");
-                        isValidPass = false;
-                    }
-
-                    if (newPasswordTextBox.Text != confirmPasswordTextBox.Text)
-                    {
-                        errorProviderUser_Email.SetError(confirmPasswordTextBox, "Passwords do not match.");
-                        isValidPass = false;
-                    }
-                }
-
-
-                if (!isValidPass)
-                {
-                    MessageBox.Show("Please correct the highlighted errors and try again.", "Validation Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
-                }
-                else
-                {
-                    // هنا يتم حفظ البيانات بنجاح في قاعدة البيانات أو التعديل
-                    MessageBox.Show("Changes saved successfully!", "Success", MessageBoxButtons.OK, MessageBoxIcon.Information);
-
-                    // لو حابب تقفل الشاشة أو تحدث البيانات
-                    // this.Close();
-                }
+                MessageBox.Show("Changes saved successfully!", "Success", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                currentPasswordTextBox.Clear();
+                newPasswordTextBox.Clear();
+                confirmPasswordTextBox.Clear();
             }
-            
+
         }
 
         private void checkBox_ShowPass_CheckedChanged(object sender, EventArgs e)
@@ -152,6 +192,11 @@ namespace Task_Mangement
         }
 
         private void accountCard_Paint(object sender, PaintEventArgs e)
+        {
+
+        }
+
+        private void contextMenuStrip1_Opening(object sender, CancelEventArgs e)
         {
 
         }
