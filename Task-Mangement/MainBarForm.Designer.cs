@@ -43,8 +43,8 @@
             this.lblTaskify = new System.Windows.Forms.Label();
             this.btnNavDashboard = new System.Windows.Forms.Button();
             this.plnMainBar = new System.Windows.Forms.Panel();
-            this.plnMainPanel = new System.Windows.Forms.Panel();
             this.btnReport = new System.Windows.Forms.Button();
+            this.plnMainPanel = new System.Windows.Forms.Panel();
             this.contextMenuStrip1.SuspendLayout();
             this.plnMainBar.SuspendLayout();
             this.SuspendLayout();
@@ -258,18 +258,6 @@
             this.plnMainBar.Size = new System.Drawing.Size(256, 753);
             this.plnMainBar.TabIndex = 2;
             // 
-            // plnMainPanel
-            // 
-            this.plnMainPanel.Anchor = ((System.Windows.Forms.AnchorStyles)((((System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Bottom) 
-            | System.Windows.Forms.AnchorStyles.Left) 
-            | System.Windows.Forms.AnchorStyles.Right)));
-            this.plnMainPanel.BackColor = System.Drawing.Color.WhiteSmoke;
-            this.plnMainPanel.Location = new System.Drawing.Point(261, -4);
-            this.plnMainPanel.Name = "plnMainPanel";
-            this.plnMainPanel.Size = new System.Drawing.Size(1122, 760);
-            this.plnMainPanel.TabIndex = 3;
-            this.plnMainPanel.Click += new System.EventHandler(this.btnNavDashboard_Click);
-            // 
             // btnReport
             // 
             this.btnReport.AutoSize = true;
@@ -289,6 +277,18 @@
             this.btnReport.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
             this.btnReport.UseVisualStyleBackColor = false;
             this.btnReport.Click += new System.EventHandler(this.btnReport_Click);
+            // 
+            // plnMainPanel
+            // 
+            this.plnMainPanel.Anchor = ((System.Windows.Forms.AnchorStyles)((((System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Bottom) 
+            | System.Windows.Forms.AnchorStyles.Left) 
+            | System.Windows.Forms.AnchorStyles.Right)));
+            this.plnMainPanel.BackColor = System.Drawing.Color.WhiteSmoke;
+            this.plnMainPanel.Location = new System.Drawing.Point(261, -4);
+            this.plnMainPanel.Name = "plnMainPanel";
+            this.plnMainPanel.Size = new System.Drawing.Size(1122, 760);
+            this.plnMainPanel.TabIndex = 3;
+            this.plnMainPanel.Click += new System.EventHandler(this.btnNavDashboard_Click);
             // 
             // MainBarForm
             // 

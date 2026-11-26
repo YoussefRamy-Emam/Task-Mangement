@@ -15,6 +15,29 @@ namespace Task_Mangement
         public ReportForm()
         {
             InitializeComponent();
+
+
+            
+        }
+
+        private void chart1_Click(object sender, EventArgs e)
+        {
+
+        }
+
+        private void pnlBarUrgent_Paint(object sender, PaintEventArgs e)
+        {
+
+        }
+
+        private void btnyou_Click(object sender, EventArgs e)
+        {
+
+        }
+
+        private void label1_Click(object sender, EventArgs e)
+        {
+
         }
     }
 }

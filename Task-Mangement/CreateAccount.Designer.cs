@@ -80,7 +80,7 @@
             // 
             // splitContainer1.Panel1
             // 
-            this.splitContainer1.Panel1.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(21)))), ((int)(((byte)(30)))), ((int)(((byte)(51)))));
+            this.splitContainer1.Panel1.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(27)))), ((int)(((byte)(37)))), ((int)(((byte)(75)))));
             this.splitContainer1.Panel1.Controls.Add(this.lblFeture3);
             this.splitContainer1.Panel1.Controls.Add(this.lblFeture2);
             this.splitContainer1.Panel1.Controls.Add(this.lblFeture1);
@@ -262,7 +262,7 @@
             // btnCreateAccount
             // 
             this.btnCreateAccount.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Right)));
-            this.btnCreateAccount.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(27)))), ((int)(((byte)(47)))), ((int)(((byte)(94)))));
+            this.btnCreateAccount.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(37)))), ((int)(((byte)(99)))), ((int)(((byte)(235)))));
             this.btnCreateAccount.ForeColor = System.Drawing.SystemColors.ControlLightLight;
             this.btnCreateAccount.Location = new System.Drawing.Point(11, 357);
             this.btnCreateAccount.Name = "btnCreateAccount";

@@ -39,6 +39,7 @@
             this.lblDesc = new System.Windows.Forms.Label();
             this.lblTaskify = new System.Windows.Forms.Label();
             this.panel2 = new System.Windows.Forms.Panel();
+            this.lblForgotPass = new System.Windows.Forms.Label();
             this.lblyousef = new System.Windows.Forms.Label();
             this.btnlogin = new System.Windows.Forms.Button();
             this.checkBox_Remember = new System.Windows.Forms.CheckBox();
@@ -51,7 +52,6 @@
             this.label9 = new System.Windows.Forms.Label();
             this.panel1 = new System.Windows.Forms.Panel();
             this.errorLogin = new System.Windows.Forms.ErrorProvider(this.components);
-            this.lblForgotPass = new System.Windows.Forms.Label();
             ((System.ComponentModel.ISupportInitialize)(this.splitContainer1)).BeginInit();
             this.splitContainer1.Panel1.SuspendLayout();
             this.splitContainer1.Panel2.SuspendLayout();
@@ -71,7 +71,7 @@
             // 
             // splitContainer1.Panel1
             // 
-            this.splitContainer1.Panel1.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(21)))), ((int)(((byte)(30)))), ((int)(((byte)(51)))));
+            this.splitContainer1.Panel1.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(27)))), ((int)(((byte)(37)))), ((int)(((byte)(75)))));
             this.splitContainer1.Panel1.Controls.Add(this.lblFeture3);
             this.splitContainer1.Panel1.Controls.Add(this.lblFeture2);
             this.splitContainer1.Panel1.Controls.Add(this.lblFeture1);
@@ -201,6 +201,20 @@
             this.panel2.Size = new System.Drawing.Size(467, 383);
             this.panel2.TabIndex = 0;
             // 
+            // lblForgotPass
+            // 
+            this.lblForgotPass.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Bottom | System.Windows.Forms.AnchorStyles.Right)));
+            this.lblForgotPass.AutoSize = true;
+            this.lblForgotPass.Cursor = System.Windows.Forms.Cursors.Hand;
+            this.lblForgotPass.Font = new System.Drawing.Font("Segoe UI", 10.2F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
+            this.lblForgotPass.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(100)))), ((int)(((byte)(112)))), ((int)(((byte)(138)))));
+            this.lblForgotPass.Location = new System.Drawing.Point(7, 251);
+            this.lblForgotPass.Name = "lblForgotPass";
+            this.lblForgotPass.Size = new System.Drawing.Size(175, 23);
+            this.lblForgotPass.TabIndex = 21;
+            this.lblForgotPass.Text = "Forgot your password";
+            this.lblForgotPass.Click += new System.EventHandler(this.lblForgotPass_Click);
+            // 
             // lblyousef
             // 
             this.lblyousef.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Bottom | System.Windows.Forms.AnchorStyles.Right)));
@@ -218,7 +232,7 @@
             // btnlogin
             // 
             this.btnlogin.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Right)));
-            this.btnlogin.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(27)))), ((int)(((byte)(47)))), ((int)(((byte)(94)))));
+            this.btnlogin.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(37)))), ((int)(((byte)(99)))), ((int)(((byte)(235)))));
             this.btnlogin.ForeColor = System.Drawing.SystemColors.ControlLightLight;
             this.btnlogin.Location = new System.Drawing.Point(7, 277);
             this.btnlogin.Name = "btnlogin";
@@ -343,20 +357,6 @@
             // errorLogin
             // 
             this.errorLogin.ContainerControl = this;
-            // 
-            // lblForgotPass
-            // 
-            this.lblForgotPass.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Bottom | System.Windows.Forms.AnchorStyles.Right)));
-            this.lblForgotPass.AutoSize = true;
-            this.lblForgotPass.Cursor = System.Windows.Forms.Cursors.Hand;
-            this.lblForgotPass.Font = new System.Drawing.Font("Segoe UI", 10.2F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
-            this.lblForgotPass.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(100)))), ((int)(((byte)(112)))), ((int)(((byte)(138)))));
-            this.lblForgotPass.Location = new System.Drawing.Point(7, 251);
-            this.lblForgotPass.Name = "lblForgotPass";
-            this.lblForgotPass.Size = new System.Drawing.Size(175, 23);
-            this.lblForgotPass.TabIndex = 21;
-            this.lblForgotPass.Text = "Forgot your password";
-            this.lblForgotPass.Click += new System.EventHandler(this.lblForgotPass_Click);
             // 
             // Login
             // 

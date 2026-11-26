@@ -37,10 +37,6 @@ namespace Task_Mangement
 
         private void Dashboard_Load(object sender, EventArgs e)
         {
-            GraphicsPath circlePath = new GraphicsPath();
-            circlePath.AddEllipse(0, 0, lblNumNotif.Width, lblNumNotif.Height);
-            lblNumNotif.Region = new Region(circlePath);
-
 
         }
 
@@ -136,42 +132,13 @@ namespace Task_Mangement
 
         private void btnSignOut_Click(object sender, EventArgs e)
         {
-            this.Hide();
-            Login loginForm = new Login();
-
-
             
-                this.DialogResult = DialogResult.Yes;
-                this.Close();
             
         }
 
         private void btnProjects_Click(object sender, EventArgs e)
         {
            
-
-            plnMainDashboard.Controls.Clear();
-            pnlSBMainDashboard.Controls.Clear();
-
-            Project projects = new Project();
-
-
-            Control mainProjectPanel = projects.Controls["plnProject"];
-            Control sidebarProjectPanel = projects.Controls["pnlSBProject"];
-
-
-            if (mainProjectPanel != null)
-            {
-                mainProjectPanel.Dock = DockStyle.Fill; 
-                plnMainDashboard.Controls.Add(mainProjectPanel);
-            }
-
-
-            if (sidebarProjectPanel != null)
-            {
-                sidebarProjectPanel.Dock = DockStyle.Fill; 
-                pnlSBMainDashboard.Controls.Add(sidebarProjectPanel);
-            }
         }
 
         private void pnlSidebar_Paint(object sender, PaintEventArgs e)
@@ -229,32 +196,7 @@ namespace Task_Mangement
         private void btnNotifications_Click(object sender, EventArgs e)
         {
 
-            plnMainDashboard.Controls.Clear();
-            pnlSBMainDashboard.Controls.Clear();
-
-            Notifications notificationsForm = new Notifications();
-
-            Control[] mainNotifSearch = notificationsForm.Controls.Find("pnlMainNotif", true);
-            Control[] sideNotifSearch = notificationsForm.Controls.Find("pnlSBNotif", true);
-
-            if (mainNotifSearch.Length > 0)
-            {
-                Control mainNotifPanel = mainNotifSearch[0];
-                mainNotifPanel.Dock = DockStyle.Fill;
-                plnMainDashboard.Controls.Add(mainNotifPanel);
-
-                mainNotifPanel.BringToFront();
-            }
-
-
-            if (sideNotifSearch.Length > 0)
-            {
-                Control sideNotifPanel = sideNotifSearch[0];
-                sideNotifPanel.Dock = DockStyle.Fill;
-                pnlSBMainDashboard.Controls.Add(sideNotifPanel);
-
-                sideNotifPanel.BringToFront();
-            }
+            
         }
 
         private void btnReports_Click(object sender, EventArgs e)
@@ -264,28 +206,7 @@ namespace Task_Mangement
 
         private void btnWorkFlowBoard_Click(object sender, EventArgs e)
         {
-            plnMainDashboard.Controls.Clear();
-            pnlSBMainDashboard.Controls.Clear();
-
-            WorkFlow workFlowForm = new WorkFlow();
-
-
-            Control mainWorkFlowPanel = workFlowForm.Controls["plnWorkFlow"];
-            Control sidebarWorkFlowPanel = workFlowForm.Controls["pnlSBWorkFlow"];
-
-
-            if (mainWorkFlowPanel != null)
-            {
-                mainWorkFlowPanel.Dock = DockStyle.Fill;
-                plnMainDashboard.Controls.Add(mainWorkFlowPanel);
-            }
-
-
-            if (sidebarWorkFlowPanel != null)
-            {
-                sidebarWorkFlowPanel.Dock = DockStyle.Fill;
-                pnlSBMainDashboard.Controls.Add(sidebarWorkFlowPanel);
-            }
+            
         }
 
         private void lblTaskify_Click(object sender, EventArgs e)
@@ -590,28 +511,26 @@ namespace Task_Mangement
 
         private void btnProfile_Click(object sender, EventArgs e)
         {
-            plnMainDashboard.Controls.Clear();
-            pnlSBMainDashboard.Controls.Clear();
+            
 
-            ProfileForm profileForm = new ProfileForm();
+        }
 
-            Control mainProfilePanel = profileForm.Controls["plnProfile"];
-            Control sidebarProfilePanel = profileForm.Controls["ProfileBar"];
-
-
-            if (mainProfilePanel != null)
+        private void textBoxSearch_Enter(object sender, EventArgs e)
+        {
+            if (textBoxSearch.Text == "Search by title")
             {
-                mainProfilePanel.Dock = DockStyle.Fill;
-                plnMainDashboard.Controls.Add(mainProfilePanel);
+                textBoxSearch.Text = "";
+                textBoxSearch.ForeColor = Color.Black;
             }
+        }
 
-
-            if (sidebarProfilePanel != null)
+        private void textBoxSearch_Leave(object sender, EventArgs e)
+        {
+            if (string.IsNullOrWhiteSpace(textBoxSearch.Text))
             {
-                sidebarProfilePanel.Dock = DockStyle.Fill;
-                pnlSBMainDashboard.Controls.Add(sidebarProfilePanel);
+                textBoxSearch.Text = "Search by title";
+                textBoxSearch.ForeColor = Color.Gray;
             }
-
         }
     }
 

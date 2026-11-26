@@ -34,7 +34,6 @@
             this.lbldescripition = new System.Windows.Forms.Label();
             this.txtprojectname = new System.Windows.Forms.TextBox();
             this.lblprojectname = new System.Windows.Forms.Label();
-            this.textBox1 = new System.Windows.Forms.TextBox();
             this.btlprojectdeadline = new System.Windows.Forms.Label();
             this.panel2 = new System.Windows.Forms.Panel();
             this.btnRemovethird = new System.Windows.Forms.Button();
@@ -55,6 +54,7 @@
             this.label9 = new System.Windows.Forms.Label();
             this.btnCreateProject = new System.Windows.Forms.Button();
             this.btnCancel = new System.Windows.Forms.Button();
+            this.dtpDeadline = new System.Windows.Forms.DateTimePicker();
             this.panel1.SuspendLayout();
             this.panel2.SuspendLayout();
             this.SuspendLayout();
@@ -111,6 +111,9 @@
             this.txtprojectname.Size = new System.Drawing.Size(591, 32);
             this.txtprojectname.TabIndex = 7;
             this.txtprojectname.Text = "CS312 Project";
+            this.txtprojectname.TextChanged += new System.EventHandler(this.txtprojectname_TextChanged);
+            this.txtprojectname.Enter += new System.EventHandler(this.txtprojectname_Enter);
+            this.txtprojectname.Leave += new System.EventHandler(this.txtprojectname_Leave);
             // 
             // lblprojectname
             // 
@@ -121,16 +124,6 @@
             this.lblprojectname.Size = new System.Drawing.Size(126, 23);
             this.lblprojectname.TabIndex = 6;
             this.lblprojectname.Text = "Project Name *";
-            // 
-            // textBox1
-            // 
-            this.textBox1.Font = new System.Drawing.Font("Segoe UI", 11F);
-            this.textBox1.ForeColor = System.Drawing.SystemColors.ControlDarkDark;
-            this.textBox1.Location = new System.Drawing.Point(38, 325);
-            this.textBox1.Name = "textBox1";
-            this.textBox1.Size = new System.Drawing.Size(591, 32);
-            this.textBox1.TabIndex = 11;
-            this.textBox1.Text = "Dec 20 ,2026";
             // 
             // btlprojectdeadline
             // 
@@ -383,15 +376,23 @@
             this.btnCancel.UseVisualStyleBackColor = true;
             this.btnCancel.Click += new System.EventHandler(this.btnCancel_Click);
             // 
+            // dtpDeadline
+            // 
+            this.dtpDeadline.Font = new System.Drawing.Font("Segoe UI", 12F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
+            this.dtpDeadline.Location = new System.Drawing.Point(38, 325);
+            this.dtpDeadline.Name = "dtpDeadline";
+            this.dtpDeadline.Size = new System.Drawing.Size(591, 34);
+            this.dtpDeadline.TabIndex = 26;
+            // 
             // New_Project
             // 
             this.AutoScaleDimensions = new System.Drawing.SizeF(8F, 16F);
             this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
             this.ClientSize = new System.Drawing.Size(679, 750);
+            this.Controls.Add(this.dtpDeadline);
             this.Controls.Add(this.btnCreateProject);
             this.Controls.Add(this.btnCancel);
             this.Controls.Add(this.panel2);
-            this.Controls.Add(this.textBox1);
             this.Controls.Add(this.btlprojectdeadline);
             this.Controls.Add(this.txtdescripition);
             this.Controls.Add(this.lbldescripition);
@@ -417,7 +418,6 @@
         private System.Windows.Forms.Label lbldescripition;
         private System.Windows.Forms.TextBox txtprojectname;
         private System.Windows.Forms.Label lblprojectname;
-        private System.Windows.Forms.TextBox textBox1;
         private System.Windows.Forms.Label btlprojectdeadline;
         private System.Windows.Forms.Panel panel2;
         private System.Windows.Forms.Label lblOwner;
@@ -438,5 +438,6 @@
         private System.Windows.Forms.Button btnCancel;
         private System.Windows.Forms.Button btnRemovethird;
         private System.Windows.Forms.Button btnRemoveSec;
+        private System.Windows.Forms.DateTimePicker dtpDeadline;
     }
 }

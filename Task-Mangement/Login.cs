@@ -222,10 +222,10 @@ namespace Task_Mangement
 
         private void lblForgotPass_Click(object sender, EventArgs e)
         {
-            Forget_pass newTask = new Forget_pass();
+            Forget_pass Forgetpass = new Forget_pass();
 
 
-            newTask.ShowDialog();
+            Forgetpass.ShowDialog();
         }
     }
 }

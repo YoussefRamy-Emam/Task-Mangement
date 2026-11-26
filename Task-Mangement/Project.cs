@@ -74,25 +74,7 @@ namespace Task_Mangement
 
         private void btnNavDashboard_Click(object sender, EventArgs e)
         {
-            plnProject.Controls.Clear();
-            pnlSBProject.Controls.Clear();
-
-            Dashboard dashboardForm = new Dashboard();
-
-            Control mainDashPanel = dashboardForm.Controls["plnMainDashboard"];
-            Control sidebarDashPanel = dashboardForm.Controls["pnlSBMainDashboard"];
-
-            if (mainDashPanel != null)
-            {
-                mainDashPanel.Dock = DockStyle.Fill;
-                plnProject.Controls.Add(mainDashPanel);
-            }
-
-            if (sidebarDashPanel != null)
-            {
-                sidebarDashPanel.Dock = DockStyle.Fill;
-                pnlSBProject.Controls.Add(sidebarDashPanel);
-            }
+            
         }
 
         private void newProjectTaskToolStripMenuItem_Click(object sender, EventArgs e)
@@ -358,32 +340,6 @@ namespace Task_Mangement
         {
            
 
-            plnProject.Controls.Clear();
-            pnlSBProject.Controls.Clear();
-
-            Notifications notificationsForm = new Notifications();
-
-            Control[] mainNotifSearch = notificationsForm.Controls.Find("pnlMainNotif", true);
-            Control[] sideNotifSearch = notificationsForm.Controls.Find("pnlSBNotif", true);
-
-            if (mainNotifSearch.Length > 0)
-            {
-                Control mainNotifPanel = mainNotifSearch[0];
-                mainNotifPanel.Dock = DockStyle.Fill;
-                plnProject.Controls.Add(mainNotifPanel);
-
-                mainNotifPanel.BringToFront();
-            }
-            
-
-            if (sideNotifSearch.Length > 0)
-            {
-                Control sideNotifPanel = sideNotifSearch[0];
-                sideNotifPanel.Dock = DockStyle.Fill;
-                pnlSBProject.Controls.Add(sideNotifPanel);
-
-                sideNotifPanel.BringToFront();
-            }
             
         }
 
@@ -394,29 +350,7 @@ namespace Task_Mangement
 
         private void btnWorkFlowBoard_Click(object sender, EventArgs e)
         {
-            plnProject.Controls.Clear();
-            pnlSBProject.Controls.Clear();
-
-            WorkFlow workFlowForm = new WorkFlow();
-
-
-            Control mainWorkFlowPanel = workFlowForm.Controls["plnWorkFlow"];
-            Control sidebarWorkFlowPanel = workFlowForm.Controls["pnlSBWorkFlow"];
-
-
-            if (mainWorkFlowPanel != null)
-            {
-                mainWorkFlowPanel.Dock = DockStyle.Fill;
-                plnProject.Controls.Add(mainWorkFlowPanel);
-            }
-
-
-            if (sidebarWorkFlowPanel != null)
-            {
-                sidebarWorkFlowPanel.Dock = DockStyle.Fill;
-                pnlSBProject.Controls.Add(sidebarWorkFlowPanel);
-            }
-
+            
 
         }
 
@@ -437,27 +371,7 @@ namespace Task_Mangement
 
         private void btnProfile_Click(object sender, EventArgs e)
         {
-            plnProject.Controls.Clear();
-            pnlSBProject.Controls.Clear();
-
-            ProfileForm profileForm = new ProfileForm();
-
-            Control mainProfilePanel = profileForm.Controls["plnProfile"];
-            Control sidebarProfilePanel = profileForm.Controls["ProfileBar"];
-
-
-            if (mainProfilePanel != null)
-            {
-                mainProfilePanel.Dock = DockStyle.Fill;
-                plnProject.Controls.Add(mainProfilePanel);
-            }
-
-
-            if (sidebarProfilePanel != null)
-            {
-                sidebarProfilePanel.Dock = DockStyle.Fill;
-                pnlSBProject.Controls.Add(sidebarProfilePanel);
-            }
+           
 
         }
 

@@ -50,6 +50,7 @@
             this.lblTagHigh = new System.Windows.Forms.Label();
             this.lblTagUrgent = new System.Windows.Forms.Label();
             this.pnlHeader = new System.Windows.Forms.Panel();
+            this.btnClose = new System.Windows.Forms.Button();
             this.btnExportCsv = new System.Windows.Forms.Button();
             this.btnExportExcel = new System.Windows.Forms.Button();
             this.btnExportPdf = new System.Windows.Forms.Button();
@@ -57,14 +58,6 @@
             this.lblReportsTitle = new System.Windows.Forms.Label();
             this.pnlBarLow = new System.Windows.Forms.Panel();
             this.plnReport = new System.Windows.Forms.Panel();
-            this.pnlCardPriority = new System.Windows.Forms.Panel();
-            this.pnlBarMed = new System.Windows.Forms.Panel();
-            this.pnlBarHigh = new System.Windows.Forms.Panel();
-            this.pnlBarUrgent = new System.Windows.Forms.Panel();
-            this.lblCardPriorityTitle = new System.Windows.Forms.Label();
-            this.newProjectTaskToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
-            this.contextMenuStrip1 = new System.Windows.Forms.ContextMenuStrip(this.components);
-            this.newPersonalTaskToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
             this.panel1 = new System.Windows.Forms.Panel();
             this.label1 = new System.Windows.Forms.Label();
             this.panel2 = new System.Windows.Forms.Panel();
@@ -90,17 +83,24 @@
             this.pbSara = new System.Windows.Forms.ProgressBar();
             this.lblSara = new System.Windows.Forms.Label();
             this.lblCardCompletedTitle = new System.Windows.Forms.Label();
-            this.btnClose = new System.Windows.Forms.Button();
+            this.pnlCardPriority = new System.Windows.Forms.Panel();
+            this.pnlBarMed = new System.Windows.Forms.Panel();
+            this.pnlBarHigh = new System.Windows.Forms.Panel();
+            this.pnlBarUrgent = new System.Windows.Forms.Panel();
+            this.lblCardPriorityTitle = new System.Windows.Forms.Label();
+            this.newProjectTaskToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
+            this.contextMenuStrip1 = new System.Windows.Forms.ContextMenuStrip(this.components);
+            this.newPersonalTaskToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
             this.pnlCardStatus.SuspendLayout();
             ((System.ComponentModel.ISupportInitialize)(this.chart1)).BeginInit();
             this.pnlHeader.SuspendLayout();
             this.plnReport.SuspendLayout();
-            this.pnlCardPriority.SuspendLayout();
-            this.contextMenuStrip1.SuspendLayout();
             this.panel1.SuspendLayout();
             this.panel2.SuspendLayout();
             this.panel3.SuspendLayout();
             this.pnlCardCompleted.SuspendLayout();
+            this.pnlCardPriority.SuspendLayout();
+            this.contextMenuStrip1.SuspendLayout();
             this.SuspendLayout();
             // 
             // pnlCardStatus
@@ -283,6 +283,21 @@
             this.pnlHeader.Size = new System.Drawing.Size(1070, 75);
             this.pnlHeader.TabIndex = 6;
             // 
+            // btnClose
+            // 
+            this.btnClose.BackColor = System.Drawing.Color.White;
+            this.btnClose.FlatAppearance.BorderColor = System.Drawing.Color.FromArgb(((int)(((byte)(209)))), ((int)(((byte)(213)))), ((int)(((byte)(219)))));
+            this.btnClose.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
+            this.btnClose.Font = new System.Drawing.Font("Segoe UI Semibold", 9F, System.Drawing.FontStyle.Bold);
+            this.btnClose.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(55)))), ((int)(((byte)(65)))), ((int)(((byte)(81)))));
+            this.btnClose.Location = new System.Drawing.Point(946, 18);
+            this.btnClose.Name = "btnClose";
+            this.btnClose.Size = new System.Drawing.Size(110, 36);
+            this.btnClose.TabIndex = 5;
+            this.btnClose.Text = "Close";
+            this.btnClose.UseVisualStyleBackColor = false;
+            this.btnClose.Click += new System.EventHandler(this.btnClose_Click);
+            // 
             // btnExportCsv
             // 
             this.btnExportCsv.BackColor = System.Drawing.Color.White;
@@ -371,83 +386,6 @@
             this.plnReport.Name = "plnReport";
             this.plnReport.Size = new System.Drawing.Size(1122, 760);
             this.plnReport.TabIndex = 5;
-            // 
-            // pnlCardPriority
-            // 
-            this.pnlCardPriority.BackColor = System.Drawing.Color.White;
-            this.pnlCardPriority.Controls.Add(this.lblTagLow);
-            this.pnlCardPriority.Controls.Add(this.lblTagMed);
-            this.pnlCardPriority.Controls.Add(this.lblTagHigh);
-            this.pnlCardPriority.Controls.Add(this.lblTagUrgent);
-            this.pnlCardPriority.Controls.Add(this.lblValLow);
-            this.pnlCardPriority.Controls.Add(this.lblValMed);
-            this.pnlCardPriority.Controls.Add(this.lblValHigh);
-            this.pnlCardPriority.Controls.Add(this.lblValUrgent);
-            this.pnlCardPriority.Controls.Add(this.pnlBarLow);
-            this.pnlCardPriority.Controls.Add(this.pnlBarMed);
-            this.pnlCardPriority.Controls.Add(this.pnlBarHigh);
-            this.pnlCardPriority.Controls.Add(this.pnlBarUrgent);
-            this.pnlCardPriority.Controls.Add(this.lblCardPriorityTitle);
-            this.pnlCardPriority.Location = new System.Drawing.Point(571, 128);
-            this.pnlCardPriority.Name = "pnlCardPriority";
-            this.pnlCardPriority.Size = new System.Drawing.Size(525, 290);
-            this.pnlCardPriority.TabIndex = 8;
-            // 
-            // pnlBarMed
-            // 
-            this.pnlBarMed.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(234)))), ((int)(((byte)(179)))), ((int)(((byte)(8)))));
-            this.pnlBarMed.Location = new System.Drawing.Point(280, 70);
-            this.pnlBarMed.Name = "pnlBarMed";
-            this.pnlBarMed.Size = new System.Drawing.Size(50, 160);
-            this.pnlBarMed.TabIndex = 9;
-            // 
-            // pnlBarHigh
-            // 
-            this.pnlBarHigh.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(249)))), ((int)(((byte)(115)))), ((int)(((byte)(22)))));
-            this.pnlBarHigh.Location = new System.Drawing.Point(175, 70);
-            this.pnlBarHigh.Name = "pnlBarHigh";
-            this.pnlBarHigh.Size = new System.Drawing.Size(50, 160);
-            this.pnlBarHigh.TabIndex = 10;
-            // 
-            // pnlBarUrgent
-            // 
-            this.pnlBarUrgent.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(220)))), ((int)(((byte)(38)))), ((int)(((byte)(38)))));
-            this.pnlBarUrgent.Location = new System.Drawing.Point(70, 170);
-            this.pnlBarUrgent.Name = "pnlBarUrgent";
-            this.pnlBarUrgent.Size = new System.Drawing.Size(50, 60);
-            this.pnlBarUrgent.TabIndex = 11;
-            // 
-            // lblCardPriorityTitle
-            // 
-            this.lblCardPriorityTitle.AutoSize = true;
-            this.lblCardPriorityTitle.Font = new System.Drawing.Font("Segoe UI", 12F, System.Drawing.FontStyle.Bold);
-            this.lblCardPriorityTitle.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(17)))), ((int)(((byte)(24)))), ((int)(((byte)(39)))));
-            this.lblCardPriorityTitle.Location = new System.Drawing.Point(15, 15);
-            this.lblCardPriorityTitle.Name = "lblCardPriorityTitle";
-            this.lblCardPriorityTitle.Size = new System.Drawing.Size(168, 28);
-            this.lblCardPriorityTitle.TabIndex = 12;
-            this.lblCardPriorityTitle.Text = "Tasks by priority";
-            // 
-            // newProjectTaskToolStripMenuItem
-            // 
-            this.newProjectTaskToolStripMenuItem.Name = "newProjectTaskToolStripMenuItem";
-            this.newProjectTaskToolStripMenuItem.Size = new System.Drawing.Size(198, 24);
-            this.newProjectTaskToolStripMenuItem.Text = "New Project Task";
-            // 
-            // contextMenuStrip1
-            // 
-            this.contextMenuStrip1.ImageScalingSize = new System.Drawing.Size(20, 20);
-            this.contextMenuStrip1.Items.AddRange(new System.Windows.Forms.ToolStripItem[] {
-            this.newPersonalTaskToolStripMenuItem,
-            this.newProjectTaskToolStripMenuItem});
-            this.contextMenuStrip1.Name = "contextMenuStrip1";
-            this.contextMenuStrip1.Size = new System.Drawing.Size(199, 52);
-            // 
-            // newPersonalTaskToolStripMenuItem
-            // 
-            this.newPersonalTaskToolStripMenuItem.Name = "newPersonalTaskToolStripMenuItem";
-            this.newPersonalTaskToolStripMenuItem.Size = new System.Drawing.Size(198, 24);
-            this.newPersonalTaskToolStripMenuItem.Text = "New Personal Task";
             // 
             // panel1
             // 
@@ -705,20 +643,82 @@
             this.lblCardCompletedTitle.TabIndex = 12;
             this.lblCardCompletedTitle.Text = "Completed tasks per person";
             // 
-            // btnClose
+            // pnlCardPriority
             // 
-            this.btnClose.BackColor = System.Drawing.Color.White;
-            this.btnClose.FlatAppearance.BorderColor = System.Drawing.Color.FromArgb(((int)(((byte)(209)))), ((int)(((byte)(213)))), ((int)(((byte)(219)))));
-            this.btnClose.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
-            this.btnClose.Font = new System.Drawing.Font("Segoe UI Semibold", 9F, System.Drawing.FontStyle.Bold);
-            this.btnClose.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(55)))), ((int)(((byte)(65)))), ((int)(((byte)(81)))));
-            this.btnClose.Location = new System.Drawing.Point(946, 18);
-            this.btnClose.Name = "btnClose";
-            this.btnClose.Size = new System.Drawing.Size(110, 36);
-            this.btnClose.TabIndex = 5;
-            this.btnClose.Text = "Close";
-            this.btnClose.UseVisualStyleBackColor = false;
-            this.btnClose.Click += new System.EventHandler(this.btnClose_Click);
+            this.pnlCardPriority.BackColor = System.Drawing.Color.White;
+            this.pnlCardPriority.Controls.Add(this.lblTagLow);
+            this.pnlCardPriority.Controls.Add(this.lblTagMed);
+            this.pnlCardPriority.Controls.Add(this.lblTagHigh);
+            this.pnlCardPriority.Controls.Add(this.lblTagUrgent);
+            this.pnlCardPriority.Controls.Add(this.lblValLow);
+            this.pnlCardPriority.Controls.Add(this.lblValMed);
+            this.pnlCardPriority.Controls.Add(this.lblValHigh);
+            this.pnlCardPriority.Controls.Add(this.lblValUrgent);
+            this.pnlCardPriority.Controls.Add(this.pnlBarLow);
+            this.pnlCardPriority.Controls.Add(this.pnlBarMed);
+            this.pnlCardPriority.Controls.Add(this.pnlBarHigh);
+            this.pnlCardPriority.Controls.Add(this.pnlBarUrgent);
+            this.pnlCardPriority.Controls.Add(this.lblCardPriorityTitle);
+            this.pnlCardPriority.Location = new System.Drawing.Point(571, 128);
+            this.pnlCardPriority.Name = "pnlCardPriority";
+            this.pnlCardPriority.Size = new System.Drawing.Size(525, 290);
+            this.pnlCardPriority.TabIndex = 8;
+            // 
+            // pnlBarMed
+            // 
+            this.pnlBarMed.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(234)))), ((int)(((byte)(179)))), ((int)(((byte)(8)))));
+            this.pnlBarMed.Location = new System.Drawing.Point(280, 70);
+            this.pnlBarMed.Name = "pnlBarMed";
+            this.pnlBarMed.Size = new System.Drawing.Size(50, 160);
+            this.pnlBarMed.TabIndex = 9;
+            // 
+            // pnlBarHigh
+            // 
+            this.pnlBarHigh.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(249)))), ((int)(((byte)(115)))), ((int)(((byte)(22)))));
+            this.pnlBarHigh.Location = new System.Drawing.Point(175, 70);
+            this.pnlBarHigh.Name = "pnlBarHigh";
+            this.pnlBarHigh.Size = new System.Drawing.Size(50, 160);
+            this.pnlBarHigh.TabIndex = 10;
+            // 
+            // pnlBarUrgent
+            // 
+            this.pnlBarUrgent.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(220)))), ((int)(((byte)(38)))), ((int)(((byte)(38)))));
+            this.pnlBarUrgent.Location = new System.Drawing.Point(70, 170);
+            this.pnlBarUrgent.Name = "pnlBarUrgent";
+            this.pnlBarUrgent.Size = new System.Drawing.Size(50, 60);
+            this.pnlBarUrgent.TabIndex = 11;
+            // 
+            // lblCardPriorityTitle
+            // 
+            this.lblCardPriorityTitle.AutoSize = true;
+            this.lblCardPriorityTitle.Font = new System.Drawing.Font("Segoe UI", 12F, System.Drawing.FontStyle.Bold);
+            this.lblCardPriorityTitle.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(17)))), ((int)(((byte)(24)))), ((int)(((byte)(39)))));
+            this.lblCardPriorityTitle.Location = new System.Drawing.Point(15, 15);
+            this.lblCardPriorityTitle.Name = "lblCardPriorityTitle";
+            this.lblCardPriorityTitle.Size = new System.Drawing.Size(168, 28);
+            this.lblCardPriorityTitle.TabIndex = 12;
+            this.lblCardPriorityTitle.Text = "Tasks by priority";
+            // 
+            // newProjectTaskToolStripMenuItem
+            // 
+            this.newProjectTaskToolStripMenuItem.Name = "newProjectTaskToolStripMenuItem";
+            this.newProjectTaskToolStripMenuItem.Size = new System.Drawing.Size(198, 24);
+            this.newProjectTaskToolStripMenuItem.Text = "New Project Task";
+            // 
+            // contextMenuStrip1
+            // 
+            this.contextMenuStrip1.ImageScalingSize = new System.Drawing.Size(20, 20);
+            this.contextMenuStrip1.Items.AddRange(new System.Windows.Forms.ToolStripItem[] {
+            this.newPersonalTaskToolStripMenuItem,
+            this.newProjectTaskToolStripMenuItem});
+            this.contextMenuStrip1.Name = "contextMenuStrip1";
+            this.contextMenuStrip1.Size = new System.Drawing.Size(199, 52);
+            // 
+            // newPersonalTaskToolStripMenuItem
+            // 
+            this.newPersonalTaskToolStripMenuItem.Name = "newPersonalTaskToolStripMenuItem";
+            this.newPersonalTaskToolStripMenuItem.Size = new System.Drawing.Size(198, 24);
+            this.newPersonalTaskToolStripMenuItem.Text = "New Personal Task";
             // 
             // ReportProjectTeam
             // 
@@ -734,15 +734,15 @@
             this.pnlHeader.ResumeLayout(false);
             this.pnlHeader.PerformLayout();
             this.plnReport.ResumeLayout(false);
-            this.pnlCardPriority.ResumeLayout(false);
-            this.pnlCardPriority.PerformLayout();
-            this.contextMenuStrip1.ResumeLayout(false);
             this.panel1.ResumeLayout(false);
             this.panel1.PerformLayout();
             this.panel2.ResumeLayout(false);
             this.panel3.ResumeLayout(false);
             this.pnlCardCompleted.ResumeLayout(false);
             this.pnlCardCompleted.PerformLayout();
+            this.pnlCardPriority.ResumeLayout(false);
+            this.pnlCardPriority.PerformLayout();
+            this.contextMenuStrip1.ResumeLayout(false);
             this.ResumeLayout(false);
 
         }

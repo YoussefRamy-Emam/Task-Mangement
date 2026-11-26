@@ -59,5 +59,28 @@ namespace Task_Mangement
 
             this.Close();
         }
+
+        private void txtprojectname_TextChanged(object sender, EventArgs e)
+        {
+             
+        }
+
+        private void txtprojectname_Enter(object sender, EventArgs e)
+        {
+            if (txtprojectname.Text == "CS312 Project")
+            {
+                txtprojectname.Text = "";
+                txtprojectname.ForeColor = Color.Black;
+            }
+        }
+
+        private void txtprojectname_Leave(object sender, EventArgs e)
+        {
+            if(txtprojectname.Text == "")
+            {
+                txtprojectname.Text = "CS312 Project";
+                txtprojectname.ForeColor = Color.Gray;
+            }
+        }
     }
 }

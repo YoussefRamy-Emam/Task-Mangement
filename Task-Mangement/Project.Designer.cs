@@ -75,22 +75,10 @@
             this.label5 = new System.Windows.Forms.Label();
             this.label4 = new System.Windows.Forms.Label();
             this.lblTitleProjects = new System.Windows.Forms.Label();
-            this.pnlSBProject = new System.Windows.Forms.Panel();
-            this.lblEmail = new System.Windows.Forms.Label();
-            this.lblUserName = new System.Windows.Forms.Label();
-            this.btnSignOut = new System.Windows.Forms.Button();
-            this.lblNumNotif = new System.Windows.Forms.Label();
-            this.btnNotifications = new System.Windows.Forms.Button();
-            this.btnProfile = new System.Windows.Forms.Button();
-            this.btnWorkFlowBoard = new System.Windows.Forms.Button();
-            this.btnProjects = new System.Windows.Forms.Button();
-            this.lblTaskify = new System.Windows.Forms.Label();
-            this.btnNavDashboard = new System.Windows.Forms.Button();
             this.contextMenuStrip1.SuspendLayout();
             this.plnProject.SuspendLayout();
             this.panel2.SuspendLayout();
             this.panel1.SuspendLayout();
-            this.pnlSBProject.SuspendLayout();
             this.SuspendLayout();
             // 
             // newProjectTaskToolStripMenuItem
@@ -575,7 +563,7 @@
             this.btnReportProject.Font = new System.Drawing.Font("Segoe UI", 10.2F, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
             this.btnReportProject.ForeColor = System.Drawing.Color.White;
             this.btnReportProject.ImageAlign = System.Drawing.ContentAlignment.MiddleLeft;
-            this.btnReportProject.Location = new System.Drawing.Point(467, 140);
+            this.btnReportProject.Location = new System.Drawing.Point(454, 140);
             this.btnReportProject.Name = "btnReportProject";
             this.btnReportProject.Padding = new System.Windows.Forms.Padding(2);
             this.btnReportProject.Size = new System.Drawing.Size(85, 43);
@@ -594,7 +582,7 @@
             this.btnEdit.Font = new System.Drawing.Font("Segoe UI", 10.2F, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
             this.btnEdit.ForeColor = System.Drawing.Color.White;
             this.btnEdit.ImageAlign = System.Drawing.ContentAlignment.MiddleLeft;
-            this.btnEdit.Location = new System.Drawing.Point(370, 140);
+            this.btnEdit.Location = new System.Drawing.Point(369, 140);
             this.btnEdit.Name = "btnEdit";
             this.btnEdit.Padding = new System.Windows.Forms.Padding(2);
             this.btnEdit.Size = new System.Drawing.Size(79, 43);
@@ -716,205 +704,12 @@
             this.lblTitleProjects.Text = "Projects";
             this.lblTitleProjects.Click += new System.EventHandler(this.lblTitleProjects_Click);
             // 
-            // pnlSBProject
-            // 
-            this.pnlSBProject.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(27)))), ((int)(((byte)(37)))), ((int)(((byte)(64)))));
-            this.pnlSBProject.Controls.Add(this.lblEmail);
-            this.pnlSBProject.Controls.Add(this.lblUserName);
-            this.pnlSBProject.Controls.Add(this.btnSignOut);
-            this.pnlSBProject.Controls.Add(this.lblNumNotif);
-            this.pnlSBProject.Controls.Add(this.btnNotifications);
-            this.pnlSBProject.Controls.Add(this.btnProfile);
-            this.pnlSBProject.Controls.Add(this.btnWorkFlowBoard);
-            this.pnlSBProject.Controls.Add(this.btnProjects);
-            this.pnlSBProject.Controls.Add(this.lblTaskify);
-            this.pnlSBProject.Controls.Add(this.btnNavDashboard);
-            this.pnlSBProject.Dock = System.Windows.Forms.DockStyle.Left;
-            this.pnlSBProject.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(27)))), ((int)(((byte)(37)))), ((int)(((byte)(64)))));
-            this.pnlSBProject.Location = new System.Drawing.Point(0, 0);
-            this.pnlSBProject.Margin = new System.Windows.Forms.Padding(0);
-            this.pnlSBProject.Name = "pnlSBProject";
-            this.pnlSBProject.Size = new System.Drawing.Size(256, 753);
-            this.pnlSBProject.TabIndex = 23;
-            this.pnlSBProject.Paint += new System.Windows.Forms.PaintEventHandler(this.pnlSBProject_Paint);
-            // 
-            // lblEmail
-            // 
-            this.lblEmail.AutoSize = true;
-            this.lblEmail.Font = new System.Drawing.Font("Segoe UI", 10.2F, ((System.Drawing.FontStyle)((System.Drawing.FontStyle.Bold | System.Drawing.FontStyle.Italic))), System.Drawing.GraphicsUnit.Point, ((byte)(0)));
-            this.lblEmail.ForeColor = System.Drawing.Color.White;
-            this.lblEmail.Location = new System.Drawing.Point(11, 658);
-            this.lblEmail.Name = "lblEmail";
-            this.lblEmail.Size = new System.Drawing.Size(163, 23);
-            this.lblEmail.TabIndex = 12;
-            this.lblEmail.Text = "Yousef@Gmail.com";
-            this.lblEmail.Click += new System.EventHandler(this.lblEmail_Click);
-            // 
-            // lblUserName
-            // 
-            this.lblUserName.AutoSize = true;
-            this.lblUserName.Font = new System.Drawing.Font("Segoe UI", 10.2F, ((System.Drawing.FontStyle)((System.Drawing.FontStyle.Bold | System.Drawing.FontStyle.Italic))), System.Drawing.GraphicsUnit.Point, ((byte)(0)));
-            this.lblUserName.ForeColor = System.Drawing.Color.White;
-            this.lblUserName.Location = new System.Drawing.Point(11, 628);
-            this.lblUserName.Name = "lblUserName";
-            this.lblUserName.Size = new System.Drawing.Size(78, 23);
-            this.lblUserName.TabIndex = 1;
-            this.lblUserName.Text = "El3amed";
-            this.lblUserName.Click += new System.EventHandler(this.lblUserName_Click);
-            // 
-            // btnSignOut
-            // 
-            this.btnSignOut.AutoSize = true;
-            this.btnSignOut.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(27)))), ((int)(((byte)(37)))), ((int)(((byte)(64)))));
-            this.btnSignOut.Cursor = System.Windows.Forms.Cursors.Hand;
-            this.btnSignOut.FlatAppearance.BorderSize = 0;
-            this.btnSignOut.Font = new System.Drawing.Font("Segoe UI Semibold", 7.8F, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
-            this.btnSignOut.ForeColor = System.Drawing.Color.White;
-            this.btnSignOut.ImageAlign = System.Drawing.ContentAlignment.MiddleLeft;
-            this.btnSignOut.Location = new System.Drawing.Point(11, 694);
-            this.btnSignOut.Name = "btnSignOut";
-            this.btnSignOut.Padding = new System.Windows.Forms.Padding(2);
-            this.btnSignOut.Size = new System.Drawing.Size(231, 35);
-            this.btnSignOut.TabIndex = 11;
-            this.btnSignOut.Text = "Sign out";
-            this.btnSignOut.UseVisualStyleBackColor = false;
-            this.btnSignOut.Click += new System.EventHandler(this.btnSignOut_Click);
-            // 
-            // lblNumNotif
-            // 
-            this.lblNumNotif.BackColor = System.Drawing.Color.Red;
-            this.lblNumNotif.BorderStyle = System.Windows.Forms.BorderStyle.FixedSingle;
-            this.lblNumNotif.Cursor = System.Windows.Forms.Cursors.Hand;
-            this.lblNumNotif.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
-            this.lblNumNotif.Font = new System.Drawing.Font("Segoe UI", 10.2F, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
-            this.lblNumNotif.ForeColor = System.Drawing.Color.White;
-            this.lblNumNotif.Location = new System.Drawing.Point(211, 246);
-            this.lblNumNotif.Name = "lblNumNotif";
-            this.lblNumNotif.Size = new System.Drawing.Size(24, 24);
-            this.lblNumNotif.TabIndex = 2;
-            this.lblNumNotif.Text = "3";
-            this.lblNumNotif.TextAlign = System.Drawing.ContentAlignment.MiddleCenter;
-            this.lblNumNotif.Click += new System.EventHandler(this.lblNumNotif_Click);
-            // 
-            // btnNotifications
-            // 
-            this.btnNotifications.AutoSize = true;
-            this.btnNotifications.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(27)))), ((int)(((byte)(37)))), ((int)(((byte)(64)))));
-            this.btnNotifications.Cursor = System.Windows.Forms.Cursors.Hand;
-            this.btnNotifications.FlatAppearance.BorderSize = 0;
-            this.btnNotifications.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
-            this.btnNotifications.Font = new System.Drawing.Font("Segoe UI Semibold", 7.8F, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
-            this.btnNotifications.ForeColor = System.Drawing.SystemColors.ControlDark;
-            this.btnNotifications.ImageAlign = System.Drawing.ContentAlignment.MiddleLeft;
-            this.btnNotifications.Location = new System.Drawing.Point(12, 242);
-            this.btnNotifications.Name = "btnNotifications";
-            this.btnNotifications.Padding = new System.Windows.Forms.Padding(2);
-            this.btnNotifications.Size = new System.Drawing.Size(231, 35);
-            this.btnNotifications.TabIndex = 10;
-            this.btnNotifications.Text = "●  Notifications";
-            this.btnNotifications.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
-            this.btnNotifications.UseVisualStyleBackColor = false;
-            this.btnNotifications.Click += new System.EventHandler(this.btnNotifications_Click);
-            // 
-            // btnProfile
-            // 
-            this.btnProfile.AutoSize = true;
-            this.btnProfile.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(27)))), ((int)(((byte)(37)))), ((int)(((byte)(64)))));
-            this.btnProfile.Cursor = System.Windows.Forms.Cursors.Hand;
-            this.btnProfile.FlatAppearance.BorderSize = 0;
-            this.btnProfile.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
-            this.btnProfile.Font = new System.Drawing.Font("Segoe UI Semibold", 7.8F, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
-            this.btnProfile.ForeColor = System.Drawing.SystemColors.ControlDark;
-            this.btnProfile.ImageAlign = System.Drawing.ContentAlignment.MiddleLeft;
-            this.btnProfile.Location = new System.Drawing.Point(12, 201);
-            this.btnProfile.Name = "btnProfile";
-            this.btnProfile.Padding = new System.Windows.Forms.Padding(2);
-            this.btnProfile.Size = new System.Drawing.Size(231, 35);
-            this.btnProfile.TabIndex = 9;
-            this.btnProfile.Text = "●  Profile";
-            this.btnProfile.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
-            this.btnProfile.UseVisualStyleBackColor = false;
-            this.btnProfile.Click += new System.EventHandler(this.btnProfile_Click);
-            // 
-            // btnWorkFlowBoard
-            // 
-            this.btnWorkFlowBoard.AutoSize = true;
-            this.btnWorkFlowBoard.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(27)))), ((int)(((byte)(37)))), ((int)(((byte)(64)))));
-            this.btnWorkFlowBoard.Cursor = System.Windows.Forms.Cursors.Hand;
-            this.btnWorkFlowBoard.FlatAppearance.BorderSize = 0;
-            this.btnWorkFlowBoard.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
-            this.btnWorkFlowBoard.Font = new System.Drawing.Font("Segoe UI Semibold", 7.8F, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
-            this.btnWorkFlowBoard.ForeColor = System.Drawing.SystemColors.ControlDark;
-            this.btnWorkFlowBoard.ImageAlign = System.Drawing.ContentAlignment.MiddleLeft;
-            this.btnWorkFlowBoard.Location = new System.Drawing.Point(12, 160);
-            this.btnWorkFlowBoard.Name = "btnWorkFlowBoard";
-            this.btnWorkFlowBoard.Padding = new System.Windows.Forms.Padding(2);
-            this.btnWorkFlowBoard.Size = new System.Drawing.Size(231, 35);
-            this.btnWorkFlowBoard.TabIndex = 8;
-            this.btnWorkFlowBoard.Text = "●  WorkFlow Board";
-            this.btnWorkFlowBoard.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
-            this.btnWorkFlowBoard.UseVisualStyleBackColor = false;
-            this.btnWorkFlowBoard.Click += new System.EventHandler(this.btnWorkFlowBoard_Click);
-            // 
-            // btnProjects
-            // 
-            this.btnProjects.AutoSize = true;
-            this.btnProjects.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(47)))), ((int)(((byte)(111)))), ((int)(((byte)(237)))));
-            this.btnProjects.Cursor = System.Windows.Forms.Cursors.Hand;
-            this.btnProjects.FlatAppearance.BorderColor = System.Drawing.Color.FromArgb(((int)(((byte)(47)))), ((int)(((byte)(111)))), ((int)(((byte)(237)))));
-            this.btnProjects.FlatAppearance.BorderSize = 3;
-            this.btnProjects.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
-            this.btnProjects.Font = new System.Drawing.Font("Segoe UI Semibold", 7.8F, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
-            this.btnProjects.ForeColor = System.Drawing.Color.White;
-            this.btnProjects.ImageAlign = System.Drawing.ContentAlignment.MiddleLeft;
-            this.btnProjects.Location = new System.Drawing.Point(12, 119);
-            this.btnProjects.Name = "btnProjects";
-            this.btnProjects.Padding = new System.Windows.Forms.Padding(2);
-            this.btnProjects.Size = new System.Drawing.Size(231, 37);
-            this.btnProjects.TabIndex = 7;
-            this.btnProjects.Text = "●  Projects";
-            this.btnProjects.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
-            this.btnProjects.UseVisualStyleBackColor = false;
-            this.btnProjects.Click += new System.EventHandler(this.btnProjects_Click);
-            // 
-            // lblTaskify
-            // 
-            this.lblTaskify.AutoSize = true;
-            this.lblTaskify.Font = new System.Drawing.Font("Segoe UI", 24F, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
-            this.lblTaskify.ForeColor = System.Drawing.Color.White;
-            this.lblTaskify.Location = new System.Drawing.Point(35, 9);
-            this.lblTaskify.Name = "lblTaskify";
-            this.lblTaskify.Size = new System.Drawing.Size(154, 54);
-            this.lblTaskify.TabIndex = 0;
-            this.lblTaskify.Text = "Taskify";
-            this.lblTaskify.Click += new System.EventHandler(this.lblTaskify_Click);
-            // 
-            // btnNavDashboard
-            // 
-            this.btnNavDashboard.AutoSize = true;
-            this.btnNavDashboard.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(27)))), ((int)(((byte)(37)))), ((int)(((byte)(64)))));
-            this.btnNavDashboard.FlatAppearance.BorderSize = 0;
-            this.btnNavDashboard.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
-            this.btnNavDashboard.Font = new System.Drawing.Font("Segoe UI Semibold", 7.8F, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
-            this.btnNavDashboard.ForeColor = System.Drawing.SystemColors.ControlDark;
-            this.btnNavDashboard.ImageAlign = System.Drawing.ContentAlignment.MiddleLeft;
-            this.btnNavDashboard.Location = new System.Drawing.Point(12, 78);
-            this.btnNavDashboard.Name = "btnNavDashboard";
-            this.btnNavDashboard.Padding = new System.Windows.Forms.Padding(2);
-            this.btnNavDashboard.Size = new System.Drawing.Size(231, 37);
-            this.btnNavDashboard.TabIndex = 6;
-            this.btnNavDashboard.Text = "●  Dashboard";
-            this.btnNavDashboard.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
-            this.btnNavDashboard.UseVisualStyleBackColor = false;
-            this.btnNavDashboard.Click += new System.EventHandler(this.btnNavDashboard_Click);
-            // 
             // Project
             // 
             this.AutoScaleDimensions = new System.Drawing.SizeF(8F, 16F);
             this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
             this.BackColor = System.Drawing.Color.WhiteSmoke;
             this.ClientSize = new System.Drawing.Size(1382, 753);
-            this.Controls.Add(this.pnlSBProject);
             this.Controls.Add(this.plnProject);
             this.Name = "Project";
             this.Text = "Project";
@@ -925,8 +720,6 @@
             this.panel2.PerformLayout();
             this.panel1.ResumeLayout(false);
             this.panel1.PerformLayout();
-            this.pnlSBProject.ResumeLayout(false);
-            this.pnlSBProject.PerformLayout();
             this.ResumeLayout(false);
 
         }
@@ -977,17 +770,6 @@
         private System.Windows.Forms.Label label5;
         private System.Windows.Forms.Label label4;
         private System.Windows.Forms.Label lblTitleProjects;
-        private System.Windows.Forms.Panel pnlSBProject;
-        private System.Windows.Forms.Label lblEmail;
-        private System.Windows.Forms.Label lblUserName;
-        private System.Windows.Forms.Button btnSignOut;
-        private System.Windows.Forms.Label lblNumNotif;
-        private System.Windows.Forms.Button btnNotifications;
-        private System.Windows.Forms.Button btnProfile;
-        private System.Windows.Forms.Button btnWorkFlowBoard;
-        private System.Windows.Forms.Button btnProjects;
-        private System.Windows.Forms.Label lblTaskify;
-        private System.Windows.Forms.Button btnNavDashboard;
         private System.Windows.Forms.Button btnEdit;
         private System.Windows.Forms.Button btnReportProject;
     }
