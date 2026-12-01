@@ -136,6 +136,10 @@ namespace Task_Mangement
             }
 
             //database connection
+
+            btnlogin.Enabled = false;
+            this.Cursor = Cursors.WaitCursor;
+
             try
             {
                 using (SqlConnection conn = DbHelper.GetConnection())
@@ -177,7 +181,11 @@ namespace Task_Mangement
             {
                 MessageBox.Show("Connection Error: " + ex.Message, "Database Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
-
+            finally
+            {
+                btnlogin.Enabled = true;
+                this.Cursor = Cursors.Default;
+            }
 
         }
 

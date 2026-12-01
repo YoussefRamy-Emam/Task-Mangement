@@ -7,10 +7,9 @@ namespace Task_Mangement
 {
     public static class DbHelper
     {
-        
-        public static string ConnectionString = @"Data Source=(LocalDB)\MSSQLLocalDB;AttachDbFilename=|DataDirectory|\TaskifyDB.mdf;Integrated Security=True;Connect Timeout=30;";
 
-        
+        public static string ConnectionString = @"Data Source=(LocalDB)\MSSQLLocalDB;AttachDbFilename=|DataDirectory|\TaskifyDB.mdf;Initial Catalog=TaskifyDB;Integrated Security=True;Connect Timeout=30;";
+
         public static int CurrentUserID { get; set; } = 1;
         public static string CurrentFullName { get; set; } = "Youssef Ramy";
         public static string CurrentUsername { get; set; } = "El3amed";
