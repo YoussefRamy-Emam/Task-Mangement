@@ -1,4 +1,5 @@
-﻿using System;
+﻿using Microsoft.Data.SqlClient;
+using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Data;
@@ -134,15 +135,48 @@ namespace Task_Mangement
                 return; 
             }
 
-            MessageBox.Show("Login successfully.", "Success", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            //database connection
+            try
+            {
+                using (SqlConnection conn = DbHelper.GetConnection())
+                {
+                    string query = "SELECT UserID, FullName, Username, Email FROM Users WHERE Email = @Email AND PasswordHash = @Password";
+                    using (SqlCommand cmd = new SqlCommand(query, conn))
+                    {
+                        cmd.Parameters.AddWithValue("@Email", email);
+                        cmd.Parameters.AddWithValue("@Password", password);
 
-            this.Hide();
+                        conn.Open();
+                        using (SqlDataReader reader = cmd.ExecuteReader())
+                        {
+                            if (reader.Read())
+                            {
+                                // حفظ بيانات اليوزر اللي دخل 
+                                DbHelper.CurrentUserID = Convert.ToInt32(reader["UserID"]);
+                                DbHelper.CurrentFullName = reader["FullName"].ToString();
+                                DbHelper.CurrentUsername = reader["Username"].ToString();
+                                DbHelper.CurrentEmail = reader["Email"].ToString();
 
-            MainBarForm mainForm = new MainBarForm();
-            mainForm.ShowDialog();
+                                MessageBox.Show("Login successfully.", "Success", MessageBoxButtons.OK, MessageBoxIcon.Information);
 
-            txtPassword.Clear();
-            this.Show();
+                                this.Hide();
+                                MainBarForm mainForm = new MainBarForm();
+                                mainForm.ShowDialog();
+                                txtPassword.Clear();
+                                this.Show();
+                            }
+                            else
+                            {
+                                MessageBox.Show("Invalid email or password.", "Login Failed", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                            }
+                        }
+                    }
+                }
+            }
+            catch (SqlException ex)
+            {
+                MessageBox.Show("Connection Error: " + ex.Message, "Database Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
 
 
         }
