@@ -1,4 +1,5 @@
-﻿using System;
+﻿using Microsoft.Data.SqlClient;
+using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Data;
@@ -15,7 +16,39 @@ namespace Task_Mangement
         public MainBarForm()
         {
             InitializeComponent();
+            UpdateNotificationBadge();
             MainBarForm_Load(null, null);
+        }
+
+        public void UpdateNotificationBadge()
+        {
+            try
+            {
+                using (SqlConnection conn = DbHelper.GetConnection())
+                {
+                    string query = "SELECT COUNT(*) FROM Notifications WHERE UserID = @UserID AND IsRead = 0";
+                    using (SqlCommand cmd = new SqlCommand(query, conn))
+                    {
+                        cmd.Parameters.AddWithValue("@UserID", DbHelper.CurrentUserID);
+                        conn.Open();
+                        int unreadCount = Convert.ToInt32(cmd.ExecuteScalar());
+
+                        if (unreadCount > 0)
+                        {
+                            lblNumNotif.Text = unreadCount.ToString();
+                            lblNumNotif.Visible = true;
+                        }
+                        else
+                        {
+                            lblNumNotif.Visible = false;
+                        }
+                    }
+                }
+            }
+            catch (SqlException)
+            {
+                lblNumNotif.Visible = false;
+            }
         }
 
         // 1. حدث فتح الفورم لأول مرة (بيخلي زر الداشبورد يفتح تلقائياً أول ما تدخل)
@@ -156,7 +189,10 @@ namespace Task_Mangement
         // 9. زر تسجيل الخروج (Sign Out)
         private void btnSignOut_Click(object sender, EventArgs e)
         {
-            
+            DbHelper.CurrentUserID = 0;
+            DbHelper.CurrentFullName = null;
+            DbHelper.CurrentUsername = null;
+            DbHelper.CurrentEmail = null;
             this.Close(); 
         }
 
@@ -173,6 +209,28 @@ namespace Task_Mangement
             {
                 LoadMainScreen(mainReportsPanel);
             }
+        }
+
+        private void lblUserName_Click(object sender, EventArgs e)
+        {
+
+        }
+
+        private void plnMainBar_Paint(object sender, PaintEventArgs e)
+        {
+
+        }
+
+        private void MainBarForm_Load_1(object sender, EventArgs e)
+        {
+            lblUserName.Text = DbHelper.CurrentUsername;
+            lblEmail.Text = DbHelper.CurrentEmail;
+        }
+
+        public void RefreshUserInfo()
+        {
+            lblUserName.Text = DbHelper.CurrentFullName; // غيّر lblUserName لاسم الليبل عندك في MainBarForm
+            lblEmail.Text = DbHelper.CurrentEmail;   // غيّر lblUserEmail لاسم الليبل عندك في MainBarForm
         }
     }
 }

@@ -91,6 +91,7 @@
             this.lblUserName.Size = new System.Drawing.Size(78, 23);
             this.lblUserName.TabIndex = 1;
             this.lblUserName.Text = "El3amed";
+            this.lblUserName.Click += new System.EventHandler(this.lblUserName_Click);
             // 
             // btnSignOut
             // 
@@ -257,6 +258,7 @@
             this.plnMainBar.Name = "plnMainBar";
             this.plnMainBar.Size = new System.Drawing.Size(256, 753);
             this.plnMainBar.TabIndex = 2;
+            this.plnMainBar.Paint += new System.Windows.Forms.PaintEventHandler(this.plnMainBar_Paint);
             // 
             // btnReport
             // 
@@ -299,6 +301,7 @@
             this.Controls.Add(this.plnMainPanel);
             this.Name = "MainBarForm";
             this.Text = "MainBarForm";
+            this.Load += new System.EventHandler(this.MainBarForm_Load_1);
             this.contextMenuStrip1.ResumeLayout(false);
             this.plnMainBar.ResumeLayout(false);
             this.plnMainBar.PerformLayout();

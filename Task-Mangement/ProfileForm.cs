@@ -1,11 +1,8 @@
-﻿using System;
-using System.Collections.Generic;
+﻿using Microsoft.Data.SqlClient;
+using System;
 using System.ComponentModel;
-using System.Data;
 using System.Drawing;
 using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 using System.Windows.Forms;
 
 namespace Task_Mangement
@@ -15,57 +12,76 @@ namespace Task_Mangement
         public ProfileForm()
         {
             InitializeComponent();
+            RefreshProfileUI();
+            LoadProfileStats();
         }
 
-        private void ProfileForm_Load(object sender, EventArgs e)
+        // دالة لتحديث بيانات الشاشة من DbHelper في أي وقت
+        private void RefreshProfileUI()
         {
+            if (!string.IsNullOrEmpty(DbHelper.CurrentFullName))
+            {
+                avatarLabel.Text = DbHelper.CurrentFullName.Substring(0, 1).ToUpper();
+            }
+            profileNameLabel.Text = DbHelper.CurrentFullName;
+            profileEmailLabel.Text = DbHelper.CurrentEmail;
 
+            fullNameTextBox.Text = DbHelper.CurrentFullName;
+            usernameTextBox.Text = DbHelper.CurrentUsername;
+            emailTextBox.Text = DbHelper.CurrentEmail;
         }
 
-        private void btnProfile_Click(object sender, EventArgs e)
+        private void LoadProfileStats()
         {
+            try
+            {
+                using (SqlConnection conn = DbHelper.GetConnection())
+                {
+                    conn.Open();
 
-        }
+                    string qProjects = "SELECT COUNT(*) FROM ProjectMembers WHERE UserID = @UserID";
+                    using (SqlCommand cmd = new SqlCommand(qProjects, conn))
+                    {
+                        cmd.Parameters.AddWithValue("@UserID", DbHelper.CurrentUserID);
+                        projectsStatValueLabel.Text = cmd.ExecuteScalar().ToString();
+                    }
 
-        private void btnNavDashboard_Click(object sender, EventArgs e)
-        {
-            
-            
-            
-        }
+                    string qOpen = "SELECT COUNT(*) FROM Tasks WHERE AssignedTo = @UserID AND Status <> 'Done'";
+                    using (SqlCommand cmd = new SqlCommand(qOpen, conn))
+                    {
+                        cmd.Parameters.AddWithValue("@UserID", DbHelper.CurrentUserID);
+                        openTasksStatValueLabel.Text = cmd.ExecuteScalar().ToString();
+                    }
 
-        private void ProfileBar_Paint(object sender, PaintEventArgs e)
-        {
+                    string qCompleted = "SELECT COUNT(*) FROM Tasks WHERE AssignedTo = @UserID AND Status = 'Done'";
+                    using (SqlCommand cmd = new SqlCommand(qCompleted, conn))
+                    {
+                        cmd.Parameters.AddWithValue("@UserID", DbHelper.CurrentUserID);
+                        completedStatValueLabel.Text = cmd.ExecuteScalar().ToString();
+                    }
 
-        }
-
-        private void btnNotifications_Click(object sender, EventArgs e)
-        {
-            
-
-        }
-
-        private void btnWorkFlowBoard_Click(object sender, EventArgs e)
-        {
-           
-        }
-
-        private void btnProjects_Click(object sender, EventArgs e)
-        {
-        }
-
-        private void btnSignOut_Click(object sender, EventArgs e)
-        {
-            this.DialogResult = DialogResult.Yes;
-
-
-            this.Close();
+                    string qPass = "SELECT PasswordHash FROM Users WHERE UserID = @UserID";
+                    using (SqlCommand cmd = new SqlCommand(qPass, conn))
+                    {
+                        cmd.Parameters.AddWithValue("@UserID", DbHelper.CurrentUserID);
+                        object result = cmd.ExecuteScalar();
+                        if (result != null)
+                        {
+                            currentPasswordTextBox.Text = result.ToString();
+                            currentPasswordTextBox.UseSystemPasswordChar = true;
+                        }
+                    }
+                }
+            }
+            catch (SqlException ex)
+            {
+                MessageBox.Show("Error loading stats: " + ex.Message, "Database Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
         }
 
         private void saveChangesButton_Click(object sender, EventArgs e)
         {
             errorProviderUser_Email.Clear();
-
             bool isValid = true;
 
             string fullName = fullNameTextBox.Text.Trim();
@@ -111,13 +127,71 @@ namespace Task_Mangement
                 return;
             }
 
-            MessageBox.Show("Changes saved successfully!", "Success", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            try
+            {
+                using (SqlConnection conn = DbHelper.GetConnection())
+                {
+                    conn.Open();
 
+                    // 1. التأكد إن الإيميل أو اليوزرنيم مش مستخدمين عند حساب تاني
+                    string checkQuery = "SELECT COUNT(*) FROM Users WHERE (Email = @Email OR Username = @Username) AND UserID <> @UserID";
+                    using (SqlCommand checkCmd = new SqlCommand(checkQuery, conn))
+                    {
+                        checkCmd.Parameters.AddWithValue("@Email", email);
+                        checkCmd.Parameters.AddWithValue("@Username", username);
+                        checkCmd.Parameters.AddWithValue("@UserID", DbHelper.CurrentUserID);
+
+                        if (Convert.ToInt32(checkCmd.ExecuteScalar()) > 0)
+                        {
+                            MessageBox.Show("This email or username is already taken by another account.", "Duplicate Data", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                            return;
+                        }
+                    }
+
+                    // 2. تحديث البيانات في الداتابيز
+                    string updateQuery = @"UPDATE Users 
+                                           SET FullName = @FullName, Username = @Username, Email = @Email 
+                                           WHERE UserID = @UserID";
+
+                    using (SqlCommand updateCmd = new SqlCommand(updateQuery, conn))
+                    {
+                        updateCmd.Parameters.AddWithValue("@FullName", fullName);
+                        updateCmd.Parameters.AddWithValue("@Username", username);
+                        updateCmd.Parameters.AddWithValue("@Email", email);
+                        updateCmd.Parameters.AddWithValue("@UserID", DbHelper.CurrentUserID);
+
+                        int rows = updateCmd.ExecuteNonQuery();
+                        if (rows > 0)
+                        {
+                            // 3. تحديث بيانات الجلسة الحالية في DbHelper
+                            DbHelper.CurrentFullName = fullName;
+                            DbHelper.CurrentUsername = username;
+                            DbHelper.CurrentEmail = email;
+
+                            // 4. تحديث الشاشة الحالية فوراً
+                            RefreshProfileUI();
+
+                            // تحديث القائمة الجانبية في MainBarForm لو مفتوحة
+                            if (Application.OpenForms["MainBarForm"] is MainBarForm mainBar)
+                            {
+                                mainBar.RefreshUserInfo();
+                            }
+
+                            MessageBox.Show("Changes saved successfully!", "Success", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                        }
+                    }
+                }
+            }
+            catch (SqlException ex)
+            {
+                MessageBox.Show("Database error: " + ex.Message, "Database Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
         }
+
+        
 
         private void updatePasswordButton_Click(object sender, EventArgs e)
         {
-
             errorProviderPass.Clear();
             bool isValidPass = true;
 
@@ -131,7 +205,6 @@ namespace Task_Mangement
                 isValidPass = false;
             }
 
-            //--------------------------------------------
             if (string.IsNullOrWhiteSpace(newPass))
             {
                 errorProviderPass.SetError(newPasswordTextBox, "Please enter a new password.");
@@ -148,7 +221,6 @@ namespace Task_Mangement
                 isValidPass = false;
             }
 
-            // ---------------------------------------------
             if (string.IsNullOrWhiteSpace(confirmPass))
             {
                 errorProviderPass.SetError(confirmPasswordTextBox, "Please confirm your new password.");
@@ -160,19 +232,57 @@ namespace Task_Mangement
                 isValidPass = false;
             }
 
-            // ---------------------------------------------
             if (!isValidPass)
             {
                 MessageBox.Show("Please correct the highlighted errors and try again.", "Validation Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
-            }
-            else
-            {
-                MessageBox.Show("Changes saved successfully!", "Success", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                currentPasswordTextBox.Clear();
-                newPasswordTextBox.Clear();
-                confirmPasswordTextBox.Clear();
+                return;
             }
 
+            try
+            {
+                using (SqlConnection conn = DbHelper.GetConnection())
+                {
+                    conn.Open();
+
+                    // 1. التحقق إن الباسوورد الحالي مطابق للي في الداتابيز
+                    string verifyQuery = "SELECT COUNT(*) FROM Users WHERE UserID = @UserID AND PasswordHash = @CurrentPass";
+                    using (SqlCommand verifyCmd = new SqlCommand(verifyQuery, conn))
+                    {
+                        verifyCmd.Parameters.AddWithValue("@UserID", DbHelper.CurrentUserID);
+                        verifyCmd.Parameters.AddWithValue("@CurrentPass", currentPass);
+
+                        if (Convert.ToInt32(verifyCmd.ExecuteScalar()) == 0)
+                        {
+                            errorProviderPass.SetError(currentPasswordTextBox, "Current password is incorrect.");
+                            MessageBox.Show("Current password does not match our records.", "Authentication Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                            return;
+                        }
+                    }
+
+                    // 2. تحديث الباسوورد في الداتابيز
+                    string updatePassQuery = "UPDATE Users SET PasswordHash = @NewPass WHERE UserID = @UserID";
+                    using (SqlCommand updateCmd = new SqlCommand(updatePassQuery, conn))
+                    {
+                        updateCmd.Parameters.AddWithValue("@NewPass", newPass);
+                        updateCmd.Parameters.AddWithValue("@UserID", DbHelper.CurrentUserID);
+
+                        int rows = updateCmd.ExecuteNonQuery();
+                        if (rows > 0)
+                        {
+                            MessageBox.Show("Password updated successfully!", "Success", MessageBoxButtons.OK, MessageBoxIcon.Information);
+
+                            // عرض الباسوورد الجديد في خانة Current password وتفريغ خانات الجديد
+                            currentPasswordTextBox.Text = newPass;
+                            newPasswordTextBox.Clear();
+                            confirmPasswordTextBox.Clear();
+                        }
+                    }
+                }
+            }
+            catch (SqlException ex)
+            {
+                MessageBox.Show("Database error: " + ex.Message, "Database Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
         }
 
         private void checkBox_ShowPass_CheckedChanged(object sender, EventArgs e)
@@ -191,14 +301,21 @@ namespace Task_Mangement
             }
         }
 
-        private void accountCard_Paint(object sender, PaintEventArgs e)
+        private void btnSignOut_Click(object sender, EventArgs e)
         {
-
+            this.DialogResult = DialogResult.Yes;
+            this.Close();
         }
 
-        private void contextMenuStrip1_Opening(object sender, CancelEventArgs e)
-        {
-
-        }
+        private void btnProfile_Click(object sender, EventArgs e) { }
+        private void btnNavDashboard_Click(object sender, EventArgs e) { }
+        private void ProfileBar_Paint(object sender, PaintEventArgs e) { }
+        private void btnNotifications_Click(object sender, EventArgs e) { }
+        private void btnWorkFlowBoard_Click(object sender, EventArgs e) { }
+        private void btnProjects_Click(object sender, EventArgs e) { }
+        private void accountCard_Paint(object sender, PaintEventArgs e) { }
+        private void contextMenuStrip1_Opening(object sender, CancelEventArgs e) { }
+        private void avatarLabel_Click(object sender, EventArgs e) { }
+        private void ProfileForm_Load(object sender, EventArgs e) { }
     }
 }

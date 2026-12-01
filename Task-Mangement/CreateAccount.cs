@@ -1,11 +1,6 @@
-﻿using System;
-using System.Collections.Generic;
-using System.ComponentModel;
-using System.Data;
+﻿using Microsoft.Data.SqlClient;
+using System;
 using System.Drawing;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 using System.Windows.Forms;
 
 namespace Task_Mangement
@@ -17,30 +12,14 @@ namespace Task_Mangement
             InitializeComponent();
         }
 
-        private void splitContainer1_Panel1_Paint(object sender, PaintEventArgs e)
-        {
-
-        }
-
-        private void splitContainer1_Panel2_Paint(object sender, PaintEventArgs e)
-        {
-
-        }
-
-        private void checkBox_ShowPass_CheckedChanged(object sender, EventArgs e)
-        {
-
-        }
-
         private void lblLogin_Click(object sender, EventArgs e)
         {
-            
             this.Close();
         }
 
         private void checkBox_ShowPass_CheckedChanged_1(object sender, EventArgs e)
         {
-            if(checkBox_ShowPass.Checked)
+            if (checkBox_ShowPass.Checked)
             {
                 txtPassword.UseSystemPasswordChar = false;
                 txtConfirmPassword.UseSystemPasswordChar = false;
@@ -52,32 +31,17 @@ namespace Task_Mangement
             }
         }
 
-        private void textBoxPass_TextChanged(object sender, EventArgs e)
-        {
-
-        }
-
-        private void textBoxConfPass_TextChanged(object sender, EventArgs e)
-        {
-
-        }
-
-        private void CreateAccount_Load(object sender, EventArgs e)
-        {
-
-        }
-
         private void btnCreateAccount_Click(object sender, EventArgs e)
         {
             ErrorCreateAcc.Clear();
             bool isValid = true;
 
-            string userName = txtUserName.Text.Trim();
+            string fullName = txtUserName.Text.Trim();
             string email = txtemail.Text.Trim();
             string password = txtPassword.Text;
             string confirmPassword = txtConfirmPassword.Text;
 
-            if (string.IsNullOrWhiteSpace(userName) || userName == "Your name")
+            if (string.IsNullOrWhiteSpace(fullName) || fullName == "Your name")
             {
                 ErrorCreateAcc.SetError(txtUserName, "Please enter a username.");
                 isValid = false;
@@ -119,17 +83,57 @@ namespace Task_Mangement
             if (!isValid)
             {
                 MessageBox.Show("Please correct the errors and try again.\nAll fields must be filled in, and the password must be at least 8 characters long.", "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                return;
             }
-            else
+
+            // تكوين Username بدون مسافات لحفظه في عمود Username
+            string cleanUsername = fullName.Replace(" ", "_");
+
+            try
             {
-                MessageBox.Show("Account created successfully; please log in.", "Success", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                this.Close();
+                using (SqlConnection conn = DbHelper.GetConnection())
+                {
+                    conn.Open();
+
+                    // 1. التأكد إن الإيميل أو اسم المستخدم غير مسجل مسبقاً
+                    string checkQuery = "SELECT COUNT(*) FROM Users WHERE Email = @Email OR Username = @Username";
+                    using (SqlCommand checkCmd = new SqlCommand(checkQuery, conn))
+                    {
+                        checkCmd.Parameters.AddWithValue("@Email", email);
+                        checkCmd.Parameters.AddWithValue("@Username", cleanUsername);
+
+                        int exists = Convert.ToInt32(checkCmd.ExecuteScalar());
+                        if (exists > 0)
+                        {
+                            ErrorCreateAcc.SetError(txtemail, "Email or username already exists.");
+                            MessageBox.Show("This email or username is already registered. Please use another one or log in.", "Duplicate Account", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                            return;
+                        }
+                    }
+
+                    // 2. إدخال المستخدم الجديد في جدول Users
+                    string insertQuery = @"INSERT INTO Users (FullName, Username, Email, PasswordHash, IsOnline) 
+                                           VALUES (@FullName, @Username, @Email, @PasswordHash, 0)";
+                    using (SqlCommand insertCmd = new SqlCommand(insertQuery, conn))
+                    {
+                        insertCmd.Parameters.AddWithValue("@FullName", fullName);
+                        insertCmd.Parameters.AddWithValue("@Username", cleanUsername);
+                        insertCmd.Parameters.AddWithValue("@Email", email);
+                        insertCmd.Parameters.AddWithValue("@PasswordHash", password);
+
+                        int rowsAffected = insertCmd.ExecuteNonQuery();
+                        if (rowsAffected > 0)
+                        {
+                            MessageBox.Show("Account created successfully; please log in.", "Success", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                            this.Close();
+                        }
+                    }
+                }
             }
-        }
-
-        private void txtUserName_TextChanged(object sender, EventArgs e)
-        {
-
+            catch (SqlException ex)
+            {
+                MessageBox.Show("Database error while creating account: " + ex.Message, "Database Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
         }
 
         private void txtUserName_Enter(object sender, EventArgs e)
@@ -137,7 +141,7 @@ namespace Task_Mangement
             if (txtUserName.Text == "Your name")
             {
                 txtUserName.Text = "";
-                txtUserName.ForeColor = Color.Black; 
+                txtUserName.ForeColor = Color.Black;
             }
         }
 
@@ -166,11 +170,6 @@ namespace Task_Mangement
                 txtemail.Text = "Name@Gmail.com";
                 txtemail.ForeColor = Color.Gray;
             }
-        }
-
-        private void txtemail_TextChanged(object sender, EventArgs e)
-        {
-
         }
 
         private void txtPassword_Enter(object sender, EventArgs e)
@@ -208,5 +207,14 @@ namespace Task_Mangement
                 txtConfirmPassword.ForeColor = Color.Gray;
             }
         }
+
+        private void splitContainer1_Panel1_Paint(object sender, PaintEventArgs e) { }
+        private void splitContainer1_Panel2_Paint(object sender, PaintEventArgs e) { }
+        private void checkBox_ShowPass_CheckedChanged(object sender, EventArgs e) { }
+        private void textBoxPass_TextChanged(object sender, EventArgs e) { }
+        private void textBoxConfPass_TextChanged(object sender, EventArgs e) { }
+        private void CreateAccount_Load(object sender, EventArgs e) { }
+        private void txtUserName_TextChanged(object sender, EventArgs e) { }
+        private void txtemail_TextChanged(object sender, EventArgs e) { }
     }
 }

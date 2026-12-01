@@ -277,5 +277,10 @@ namespace Task_Mangement
 
             Forgetpass.ShowDialog();
         }
+
+        private void Login_Load(object sender, EventArgs e)
+        {
+
+        }
     }
 }

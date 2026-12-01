@@ -258,8 +258,6 @@
             // checkBox_ShowPass
             // 
             this.checkBox_ShowPass.AutoSize = true;
-            this.checkBox_ShowPass.Checked = true;
-            this.checkBox_ShowPass.CheckState = System.Windows.Forms.CheckState.Checked;
             this.checkBox_ShowPass.Cursor = System.Windows.Forms.Cursors.Hand;
             this.checkBox_ShowPass.Location = new System.Drawing.Point(7, 213);
             this.checkBox_ShowPass.Name = "checkBox_ShowPass";
@@ -368,6 +366,7 @@
             this.Name = "Login";
             this.StartPosition = System.Windows.Forms.FormStartPosition.CenterScreen;
             this.Text = "Taskify";
+            this.Load += new System.EventHandler(this.Login_Load);
             this.splitContainer1.Panel1.ResumeLayout(false);
             this.splitContainer1.Panel1.PerformLayout();
             this.splitContainer1.Panel2.ResumeLayout(false);

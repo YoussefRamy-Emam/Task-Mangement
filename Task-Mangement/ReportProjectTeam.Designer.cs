@@ -728,6 +728,7 @@
             this.Controls.Add(this.plnReport);
             this.Name = "ReportProjectTeam";
             this.Text = "ReportProjectTeam";
+            this.Load += new System.EventHandler(this.ReportProjectTeam_Load);
             this.pnlCardStatus.ResumeLayout(false);
             this.pnlCardStatus.PerformLayout();
             ((System.ComponentModel.ISupportInitialize)(this.chart1)).EndInit();

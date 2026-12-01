@@ -114,8 +114,6 @@
             // checkBox_ShowPass
             // 
             this.checkBox_ShowPass.AutoSize = true;
-            this.checkBox_ShowPass.Checked = true;
-            this.checkBox_ShowPass.CheckState = System.Windows.Forms.CheckState.Checked;
             this.checkBox_ShowPass.Cursor = System.Windows.Forms.Cursors.Hand;
             this.checkBox_ShowPass.Location = new System.Drawing.Point(25, 228);
             this.checkBox_ShowPass.Name = "checkBox_ShowPass";
@@ -399,6 +397,7 @@
             this.avatarLabel.TabIndex = 0;
             this.avatarLabel.Text = "Y";
             this.avatarLabel.TextAlign = System.Drawing.ContentAlignment.MiddleCenter;
+            this.avatarLabel.Click += new System.EventHandler(this.avatarLabel_Click);
             // 
             // profileNameLabel
             // 

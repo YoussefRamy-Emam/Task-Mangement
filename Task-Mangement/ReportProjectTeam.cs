@@ -15,6 +15,7 @@ namespace Task_Mangement
         public ReportProjectTeam()
         {
             InitializeComponent();
+
         }
 
         private void lblReportsSubtitle_Click(object sender, EventArgs e)
@@ -25,6 +26,11 @@ namespace Task_Mangement
         private void btnClose_Click(object sender, EventArgs e)
         {
             this.Close();
+        }
+
+        private void ReportProjectTeam_Load(object sender, EventArgs e)
+        {
+
         }
     }
 }

@@ -275,8 +275,6 @@
             // checkBox_ShowPass
             // 
             this.checkBox_ShowPass.AutoSize = true;
-            this.checkBox_ShowPass.Checked = true;
-            this.checkBox_ShowPass.CheckState = System.Windows.Forms.CheckState.Checked;
             this.checkBox_ShowPass.Cursor = System.Windows.Forms.Cursors.Hand;
             this.checkBox_ShowPass.Location = new System.Drawing.Point(3, 301);
             this.checkBox_ShowPass.Name = "checkBox_ShowPass";
