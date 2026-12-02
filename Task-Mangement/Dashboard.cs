@@ -9,7 +9,8 @@ namespace Task_Mangement
 {
     public partial class Dashboard : Form
     {
-        private readonly float[] colWidths = { 22f, 14f, 10f, 12f, 14f, 11f, 17f };
+        // توسيع عمود Action لـ 23% عشان يشيل زرار ✓ Done جنب Edit و Delete براحة
+        private readonly float[] colWidths = { 21f, 13f, 9f, 11f, 13f, 10f, 23f };
 
         public Dashboard()
         {
@@ -20,34 +21,28 @@ namespace Task_Mangement
             LoadDashboardData();
         }
 
-        // تثبيت أماكن وأبعاد كل العناصر ديناميكياً لمنع أي تداخل أو ترحيل
         private void FixResponsiveLayout()
         {
             plnMainDashboard.AutoScroll = true;
 
-            int margin = 18;
+            int margin = 16;
             int w = plnMainDashboard.ClientSize.Width - (margin * 2);
-            if (w < 850) w = 850;
+            if (w <= 0) return;
 
-            // 1. زرار + New task في أقصى اليمين
             btnNewTask.Left = margin + w - btnNewTask.Width;
 
-            // 2. شريط الإشعار الأخضر
             panel6.Location = new Point(margin, 95);
             panel6.Width = w;
             lblTimeNotif.Left = panel6.Width - lblTimeNotif.Width - 15;
 
-            // 3. الكروت الخمسة (تثبيت Top و Left لمنع سقوطها فوق الفلاتر)
             tableLayoutPanel1.Anchor = AnchorStyles.Top | AnchorStyles.Left;
             tableLayoutPanel1.Location = new Point(margin, 148);
             tableLayoutPanel1.Size = new Size(w, 112);
 
-            // 4. شريط البحث والفلاتر
             tableLayoutFilters.Anchor = AnchorStyles.Top | AnchorStyles.Left;
             tableLayoutFilters.Location = new Point(margin, 272);
             tableLayoutFilters.Size = new Size(w, 72);
 
-            // 5. الهيدر وجدول البيانات بنفس نقطة البداية (margin) ونفس العرض (w) بالملّي
             tableLayoutPanel2.Anchor = AnchorStyles.Top | AnchorStyles.Left;
             tableLayoutPanel2.Location = new Point(margin, 355);
             tableLayoutPanel2.Size = new Size(w, 34);
@@ -348,16 +343,36 @@ namespace Task_Mangement
                 BackColor = Color.White,
                 FlowDirection = FlowDirection.LeftToRight,
                 WrapContents = false,
-                Padding = new Padding(4, 7, 0, 0),
+                Padding = new Padding(3, 8, 0, 0),
                 Margin = new Padding(0)
             };
+
+            if (!status.Equals("Done", StringComparison.OrdinalIgnoreCase))
+            {
+                Button btnRowDone = new Button
+                {
+                    Text = "✓ Done",
+                    Size = new Size(56, 26),
+                    BackColor = Color.FromArgb(220, 252, 231),
+                    ForeColor = Color.FromArgb(22, 101, 52),
+                    FlatStyle = FlatStyle.Flat,
+                    Font = new Font("Segoe UI", 8F, FontStyle.Bold),
+                    Margin = new Padding(0, 0, 4, 0),
+                    Cursor = Cursors.Hand,
+                    Tag = taskId
+                };
+                btnRowDone.FlatAppearance.BorderColor = Color.FromArgb(134, 239, 172);
+                btnRowDone.Click += (s, e) => CompleteTask(taskId, title);
+                actionPanel.Controls.Add(btnRowDone);
+            }
 
             Button btnRowEdit = new Button
             {
                 Text = "Edit",
-                Size = new Size(52, 28),
+                Size = new Size(44, 26),
                 BackColor = Color.White,
-                Margin = new Padding(0, 0, 5, 0),
+                Font = new Font("Segoe UI", 8.2F),
+                Margin = new Padding(0, 0, 4, 0),
                 Tag = taskId
             };
             btnRowEdit.Click += (s, e) => EditTask(taskId);
@@ -365,8 +380,9 @@ namespace Task_Mangement
             Button btnRowDelete = new Button
             {
                 Text = "Delete",
-                Size = new Size(62, 28),
+                Size = new Size(52, 26),
                 BackColor = Color.White,
+                Font = new Font("Segoe UI", 8.2F),
                 Margin = new Padding(0),
                 Tag = taskId
             };
@@ -375,6 +391,65 @@ namespace Task_Mangement
             actionPanel.Controls.Add(btnRowEdit);
             actionPanel.Controls.Add(btnRowDelete);
             tableLayoutPanel3.Controls.Add(actionPanel, 6, row);
+        }
+
+        private void CompleteTask(int taskId, string title)
+        {
+            try
+            {
+                using (SqlConnection conn = DbHelper.GetConnection())
+                {
+                    conn.Open();
+
+                    string updateQuery = "UPDATE Tasks SET Status = 'Done' WHERE TaskID = @TaskID";
+                    using (SqlCommand cmd = new SqlCommand(updateQuery, conn))
+                    {
+                        cmd.Parameters.AddWithValue("@TaskID", taskId);
+                        cmd.ExecuteNonQuery();
+                    }
+
+                    int? projectId = null;
+                    string getProjQuery = "SELECT ProjectID FROM Tasks WHERE TaskID = @TaskID";
+                    using (SqlCommand projCmd = new SqlCommand(getProjQuery, conn))
+                    {
+                        projCmd.Parameters.AddWithValue("@TaskID", taskId);
+                        object res = projCmd.ExecuteScalar();
+                        if (res != null && res != DBNull.Value)
+                            projectId = Convert.ToInt32(res);
+                    }
+
+                    if (projectId.HasValue)
+                    {
+                        string senderName = string.IsNullOrWhiteSpace(DbHelper.CurrentFullName) ? "A team member" : DbHelper.CurrentFullName;
+                        string notifTitle = $"{senderName} completed a task";
+                        string notifDetails = $"\"{title}\" is now Done";
+
+                        string notifyMembersQuery = @"INSERT INTO Notifications (UserID, Title, Details, Category, IsRead, CreatedAt)
+                                                      SELECT DISTINCT MemberID, @Title, @Details, 'Completed', 0, GETDATE()
+                                                      FROM (
+                                                          SELECT OwnerID AS MemberID FROM Projects WHERE ProjectID = @ProjectID
+                                                          UNION
+                                                          SELECT UserID AS MemberID FROM ProjectMembers WHERE ProjectID = @ProjectID
+                                                      ) AllMembers
+                                                      WHERE MemberID <> @CurrentUserID";
+
+                        using (SqlCommand notifCmd = new SqlCommand(notifyMembersQuery, conn))
+                        {
+                            notifCmd.Parameters.AddWithValue("@Title", notifTitle);
+                            notifCmd.Parameters.AddWithValue("@Details", notifDetails);
+                            notifCmd.Parameters.AddWithValue("@ProjectID", projectId.Value);
+                            notifCmd.Parameters.AddWithValue("@CurrentUserID", DbHelper.CurrentUserID);
+                            notifCmd.ExecuteNonQuery();
+                        }
+                    }
+                }
+
+                LoadDashboardData();
+            }
+            catch (SqlException ex)
+            {
+                MessageBox.Show("Error completing task: " + ex.Message, "Database Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
         }
 
         private Label CreateCellLabel(string text)
@@ -465,10 +540,6 @@ namespace Task_Mangement
             }
             FixResponsiveLayout();
         }
-
-
-
-        // الأحداث الفارغة المرتبطة بالـ Designer
 
         private void label3_Click(object sender, EventArgs e) { }
         private void label1_Click(object sender, EventArgs e) { }

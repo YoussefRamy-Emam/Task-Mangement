@@ -146,7 +146,7 @@
             this.plnMainDashboard.Controls.Add(this.label1);
             this.plnMainDashboard.Location = new System.Drawing.Point(262, 0);
             this.plnMainDashboard.Name = "plnMainDashboard";
-            this.plnMainDashboard.Size = new System.Drawing.Size(1122, 760);
+            this.plnMainDashboard.Size = new System.Drawing.Size(1214, 760);
             this.plnMainDashboard.TabIndex = 1;
             this.plnMainDashboard.Paint += new System.Windows.Forms.PaintEventHandler(this.plnMainDashboard_Paint);
             // 
@@ -185,7 +185,7 @@
             this.tableLayoutPanel3.Controls.Add(this.pnlBTN, 6, 0);
             this.tableLayoutPanel3.Controls.Add(this.label4, 0, 0);
             this.tableLayoutPanel3.Controls.Add(this.label10, 4, 0);
-            this.tableLayoutPanel3.Location = new System.Drawing.Point(17, 399);
+            this.tableLayoutPanel3.Location = new System.Drawing.Point(63, 399);
             this.tableLayoutPanel3.Name = "tableLayoutPanel3";
             this.tableLayoutPanel3.RowCount = 4;
             this.tableLayoutPanel3.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 25F));
@@ -602,7 +602,7 @@
             this.tableLayoutPanel2.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 32F));
             this.tableLayoutPanel2.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 32F));
             this.tableLayoutPanel2.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 32F));
-            this.tableLayoutPanel2.Size = new System.Drawing.Size(1078, 32);
+            this.tableLayoutPanel2.Size = new System.Drawing.Size(1170, 32);
             this.tableLayoutPanel2.TabIndex = 28;
             this.tableLayoutPanel2.Paint += new System.Windows.Forms.PaintEventHandler(this.tableLayoutPanel2_Paint);
             // 
@@ -611,7 +611,7 @@
             this.lblTableDeadline.AutoSize = true;
             this.lblTableDeadline.Font = new System.Drawing.Font("Segoe UI", 10.2F, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
             this.lblTableDeadline.ForeColor = System.Drawing.SystemColors.ControlDarkDark;
-            this.lblTableDeadline.Location = new System.Drawing.Point(788, 0);
+            this.lblTableDeadline.Location = new System.Drawing.Point(855, 0);
             this.lblTableDeadline.Name = "lblTableDeadline";
             this.lblTableDeadline.Size = new System.Drawing.Size(81, 23);
             this.lblTableDeadline.TabIndex = 23;
@@ -623,7 +623,7 @@
             this.lblTableAssignedTo.AutoSize = true;
             this.lblTableAssignedTo.Font = new System.Drawing.Font("Segoe UI", 10.2F, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
             this.lblTableAssignedTo.ForeColor = System.Drawing.SystemColors.ControlDarkDark;
-            this.lblTableAssignedTo.Location = new System.Drawing.Point(659, 0);
+            this.lblTableAssignedTo.Location = new System.Drawing.Point(715, 0);
             this.lblTableAssignedTo.Name = "lblTableAssignedTo";
             this.lblTableAssignedTo.Size = new System.Drawing.Size(105, 23);
             this.lblTableAssignedTo.TabIndex = 22;
@@ -635,7 +635,7 @@
             this.lblTableStatus.AutoSize = true;
             this.lblTableStatus.Font = new System.Drawing.Font("Segoe UI", 10.2F, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
             this.lblTableStatus.ForeColor = System.Drawing.SystemColors.ControlDarkDark;
-            this.lblTableStatus.Location = new System.Drawing.Point(530, 0);
+            this.lblTableStatus.Location = new System.Drawing.Point(575, 0);
             this.lblTableStatus.Name = "lblTableStatus";
             this.lblTableStatus.Size = new System.Drawing.Size(60, 23);
             this.lblTableStatus.TabIndex = 21;
@@ -647,7 +647,7 @@
             this.lblTablePriority.AutoSize = true;
             this.lblTablePriority.Font = new System.Drawing.Font("Segoe UI", 10.2F, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
             this.lblTablePriority.ForeColor = System.Drawing.SystemColors.ControlDarkDark;
-            this.lblTablePriority.Location = new System.Drawing.Point(401, 0);
+            this.lblTablePriority.Location = new System.Drawing.Point(435, 0);
             this.lblTablePriority.Name = "lblTablePriority";
             this.lblTablePriority.Size = new System.Drawing.Size(70, 23);
             this.lblTablePriority.TabIndex = 20;
@@ -659,7 +659,7 @@
             this.lblTableProject.AutoSize = true;
             this.lblTableProject.Font = new System.Drawing.Font("Segoe UI", 10.2F, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
             this.lblTableProject.ForeColor = System.Drawing.SystemColors.ControlDarkDark;
-            this.lblTableProject.Location = new System.Drawing.Point(272, 0);
+            this.lblTableProject.Location = new System.Drawing.Point(295, 0);
             this.lblTableProject.Name = "lblTableProject";
             this.lblTableProject.Size = new System.Drawing.Size(66, 23);
             this.lblTableProject.TabIndex = 19;
@@ -671,7 +671,7 @@
             this.lblTableAction.AutoSize = true;
             this.lblTableAction.Font = new System.Drawing.Font("Segoe UI", 10.2F, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
             this.lblTableAction.ForeColor = System.Drawing.SystemColors.ControlDarkDark;
-            this.lblTableAction.Location = new System.Drawing.Point(917, 0);
+            this.lblTableAction.Location = new System.Drawing.Point(995, 0);
             this.lblTableAction.Name = "lblTableAction";
             this.lblTableAction.Size = new System.Drawing.Size(62, 23);
             this.lblTableAction.TabIndex = 24;
@@ -688,7 +688,7 @@
             this.lblTitle.ForeColor = System.Drawing.SystemColors.ControlDarkDark;
             this.lblTitle.Location = new System.Drawing.Point(3, 0);
             this.lblTitle.Name = "lblTitle";
-            this.lblTitle.Size = new System.Drawing.Size(263, 32);
+            this.lblTitle.Size = new System.Drawing.Size(286, 32);
             this.lblTitle.TabIndex = 18;
             this.lblTitle.Text = "Title";
             this.lblTitle.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
@@ -967,7 +967,7 @@
             this.tableLayoutPanel1.RowCount = 1;
             this.tableLayoutPanel1.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 100F));
             this.tableLayoutPanel1.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 114F));
-            this.tableLayoutPanel1.Size = new System.Drawing.Size(1078, 114);
+            this.tableLayoutPanel1.Size = new System.Drawing.Size(1170, 114);
             this.tableLayoutPanel1.TabIndex = 15;
             this.tableLayoutPanel1.Paint += new System.Windows.Forms.PaintEventHandler(this.tableLayoutPanel1_Paint);
             // 
@@ -980,7 +980,7 @@
             this.panel1.Location = new System.Drawing.Point(10, 10);
             this.panel1.Margin = new System.Windows.Forms.Padding(10);
             this.panel1.Name = "panel1";
-            this.panel1.Size = new System.Drawing.Size(195, 94);
+            this.panel1.Size = new System.Drawing.Size(214, 94);
             this.panel1.TabIndex = 5;
             this.panel1.Paint += new System.Windows.Forms.PaintEventHandler(this.panel1_Paint);
             // 
@@ -1014,10 +1014,10 @@
             this.panel5.Controls.Add(this.label8);
             this.panel5.Controls.Add(this.lblCompletion);
             this.panel5.Dock = System.Windows.Forms.DockStyle.Fill;
-            this.panel5.Location = new System.Drawing.Point(870, 10);
+            this.panel5.Location = new System.Drawing.Point(946, 10);
             this.panel5.Margin = new System.Windows.Forms.Padding(10);
             this.panel5.Name = "panel5";
-            this.panel5.Size = new System.Drawing.Size(198, 94);
+            this.panel5.Size = new System.Drawing.Size(214, 94);
             this.panel5.TabIndex = 4;
             this.panel5.Paint += new System.Windows.Forms.PaintEventHandler(this.panel5_Paint);
             // 
@@ -1060,10 +1060,10 @@
             this.panel4.Controls.Add(this.label6);
             this.panel4.Controls.Add(this.lblOverDur);
             this.panel4.Dock = System.Windows.Forms.DockStyle.Fill;
-            this.panel4.Location = new System.Drawing.Point(655, 10);
+            this.panel4.Location = new System.Drawing.Point(712, 10);
             this.panel4.Margin = new System.Windows.Forms.Padding(10);
             this.panel4.Name = "panel4";
-            this.panel4.Size = new System.Drawing.Size(195, 94);
+            this.panel4.Size = new System.Drawing.Size(214, 94);
             this.panel4.TabIndex = 3;
             this.panel4.Paint += new System.Windows.Forms.PaintEventHandler(this.panel4_Paint);
             // 
@@ -1097,10 +1097,10 @@
             this.panel3.Controls.Add(this.lblNumDone);
             this.panel3.Controls.Add(this.lblDone);
             this.panel3.Dock = System.Windows.Forms.DockStyle.Fill;
-            this.panel3.Location = new System.Drawing.Point(440, 10);
+            this.panel3.Location = new System.Drawing.Point(478, 10);
             this.panel3.Margin = new System.Windows.Forms.Padding(10);
             this.panel3.Name = "panel3";
-            this.panel3.Size = new System.Drawing.Size(195, 94);
+            this.panel3.Size = new System.Drawing.Size(214, 94);
             this.panel3.TabIndex = 2;
             this.panel3.Paint += new System.Windows.Forms.PaintEventHandler(this.panel3_Paint);
             // 
@@ -1134,10 +1134,10 @@
             this.panel2.Controls.Add(this.lblNumProgress);
             this.panel2.Controls.Add(this.lblInProgrss);
             this.panel2.Dock = System.Windows.Forms.DockStyle.Fill;
-            this.panel2.Location = new System.Drawing.Point(225, 10);
+            this.panel2.Location = new System.Drawing.Point(244, 10);
             this.panel2.Margin = new System.Windows.Forms.Padding(10);
             this.panel2.Name = "panel2";
-            this.panel2.Size = new System.Drawing.Size(195, 94);
+            this.panel2.Size = new System.Drawing.Size(214, 94);
             this.panel2.TabIndex = 1;
             this.panel2.Paint += new System.Windows.Forms.PaintEventHandler(this.panel2_Paint);
             // 
@@ -1238,7 +1238,7 @@
             this.AutoScaleDimensions = new System.Drawing.SizeF(8F, 16F);
             this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
             this.AutoScroll = true;
-            this.ClientSize = new System.Drawing.Size(1384, 760);
+            this.ClientSize = new System.Drawing.Size(1476, 760);
             this.Controls.Add(this.plnMainDashboard);
             this.Name = "Dashboard";
             this.Text = "Dashboard";

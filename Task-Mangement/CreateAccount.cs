@@ -86,6 +86,9 @@ namespace Task_Mangement
                 return;
             }
 
+            btnCreateAccount.Enabled = false;
+            this.Cursor = Cursors.WaitCursor;
+
             // تكوين Username بدون مسافات لحفظه في عمود Username
             string cleanUsername = fullName.Replace(" ", "_");
 
@@ -133,6 +136,11 @@ namespace Task_Mangement
             catch (SqlException ex)
             {
                 MessageBox.Show("Database error while creating account: " + ex.Message, "Database Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+            finally
+            {
+                btnCreateAccount.Enabled = true;
+                this.Cursor = Cursors.Default;
             }
         }
 

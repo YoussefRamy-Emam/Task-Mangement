@@ -16,6 +16,7 @@ namespace Task_Mangement
         public MainBarForm()
         {
             InitializeComponent();
+            this.WindowState = FormWindowState.Maximized;
             UpdateNotificationBadge();
             MainBarForm_Load(null, null);
         }

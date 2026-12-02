@@ -385,6 +385,7 @@
             this.Controls.Add(this.panel1);
             this.Name = "New_Project_Task";
             this.Text = "New_Project_Task";
+            this.Load += new System.EventHandler(this.New_Project_Task_Load);
             this.tableLayoutPanel1.ResumeLayout(false);
             this.panel1.ResumeLayout(false);
             this.panel1.PerformLayout();
