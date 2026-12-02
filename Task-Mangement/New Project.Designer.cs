@@ -401,6 +401,7 @@
             this.Controls.Add(this.panel1);
             this.Name = "New_Project";
             this.Text = " ";
+            this.Load += new System.EventHandler(this.New_Project_Load);
             this.panel1.ResumeLayout(false);
             this.panel1.PerformLayout();
             this.panel2.ResumeLayout(false);

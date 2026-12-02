@@ -1075,6 +1075,7 @@
             this.Controls.Add(this.plnMainDashboard);
             this.Name = "TeamMember";
             this.Text = "ReportForm";
+            this.Load += new System.EventHandler(this.TeamMember_Load);
             this.plnMainDashboard.ResumeLayout(false);
             this.pnlInviteBorder.ResumeLayout(false);
             this.pnlInviteCard.ResumeLayout(false);

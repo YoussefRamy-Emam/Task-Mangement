@@ -713,6 +713,7 @@
             this.Controls.Add(this.plnProject);
             this.Name = "Project";
             this.Text = "Project";
+            this.Load += new System.EventHandler(this.Project_Load);
             this.contextMenuStrip1.ResumeLayout(false);
             this.plnProject.ResumeLayout(false);
             this.plnProject.PerformLayout();

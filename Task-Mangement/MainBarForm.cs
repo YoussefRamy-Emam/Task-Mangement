@@ -17,8 +17,28 @@ namespace Task_Mangement
         {
             InitializeComponent();
             this.WindowState = FormWindowState.Maximized;
+
+            AnchorSidebarBottomControls();
+            plnMainBar.Resize += (s, e) => AnchorSidebarBottomControls();
+
             UpdateNotificationBadge();
             MainBarForm_Load(null, null);
+        }
+
+        // تثبيت الاسم والإيميل وزرار Sign out في أسفل الشريط الجانبي دائماً
+        private void AnchorSidebarBottomControls()
+        {
+            int bottomMargin = 22;
+            int h = plnMainBar.ClientSize.Height;
+            if (h <= 0) return;
+
+            btnSignOut.Anchor = AnchorStyles.Bottom | AnchorStyles.Left;
+            lblEmail.Anchor = AnchorStyles.Bottom | AnchorStyles.Left;
+            lblUserName.Anchor = AnchorStyles.Bottom | AnchorStyles.Left;
+
+            btnSignOut.Top = h - btnSignOut.Height - bottomMargin;
+            lblEmail.Top = btnSignOut.Top - lblEmail.Height - 12;
+            lblUserName.Top = lblEmail.Top - lblUserName.Height - 6;
         }
 
         public void UpdateNotificationBadge()
@@ -56,13 +76,6 @@ namespace Task_Mangement
         private void MainBarForm_Load(object sender, EventArgs e)
         {
             btnNavDashboard_Click(btnNavDashboard, EventArgs.Empty);
-            Dashboard DashBoardForm = new Dashboard();
-            Control mainDashboardPanel = DashBoardForm.Controls["plnMainDashboard"];
-
-            if (mainDashboardPanel != null)
-            {
-                LoadMainScreen(mainDashboardPanel);
-            }
         }
 
         // 2. دالة تلوين الأزرار (تفعيل الزر المضغوط وإلغاء الباقي)
@@ -74,14 +87,12 @@ namespace Task_Mangement
             {
                 if (btn == activeBtn)
                 {
-                    // الزر النشط - لون أزرق
                     btn.BackColor = Color.FromArgb(47, 111, 237);
                     btn.FlatAppearance.BorderColor = Color.FromArgb(47, 111, 237);
                     btn.ForeColor = Color.White;
                 }
                 else
                 {
-                    // الأزرار غير النشطة - اللون الغامق
                     btn.BackColor = Color.FromArgb(27, 37, 64);
                     btn.FlatAppearance.BorderColor = Color.FromArgb(27, 37, 64);
                     btn.ForeColor = SystemColors.ControlDark;
@@ -113,7 +124,7 @@ namespace Task_Mangement
             }
         }
 
-        // 5. زر الـ Projects (بسحب الـ Panel بتاعتك زي ما كنت عامل)
+        // 5. زر الـ Projects
         private void btnProjects_Click(object sender, EventArgs e)
         {
             SetActiveButton(btnProjects);
@@ -133,15 +144,12 @@ namespace Task_Mangement
             SetActiveButton(btnWorkFlowBoard);
 
             WorkFlow workFlowForm = new WorkFlow();
-
             Control mainWorkFlowPanel = workFlowForm.Controls["plnWorkFlow"];
-
 
             if (mainWorkFlowPanel != null)
             {
                 LoadMainScreen(mainWorkFlowPanel);
             }
-
         }
 
         // 7. زر الـ Profile
@@ -150,41 +158,31 @@ namespace Task_Mangement
             SetActiveButton(btnProfile);
 
             ProfileForm profileForm = new ProfileForm();
-
             Control mainProfilePanel = profileForm.Controls["plnProfile"];
-
 
             if (mainProfilePanel != null)
             {
                 LoadMainScreen(mainProfilePanel);
             }
-
         }
 
         // 8. زر الـ Notifications
         private void btnNotifications_Click(object sender, EventArgs e)
         {
-            
             SetActiveButton(btnNotifications);
 
-            // 2. إنشاء كائن من شاشة Notifications
             Notifications notificationsForm = new Notifications();
-
-            // 3. البحث عن الـ Panel الرئيسية بالطريقة المضمونة بتاعتك
             Control[] mainNotifSearch = notificationsForm.Controls.Find("pnlMainNotif", true);
 
             if (mainNotifSearch.Length > 0)
             {
                 Control mainNotifPanel = mainNotifSearch[0];
-
-                // 4. عرضها باستخدام دالة التحميل الموحدة بتاعتنا
                 LoadMainScreen(mainNotifPanel);
             }
             else
             {
                 MessageBox.Show("خطأ: لم يتم العثور على الـ Panel المطلوبة!");
             }
-
         }
 
         // 9. زر تسجيل الخروج (Sign Out)
@@ -194,17 +192,15 @@ namespace Task_Mangement
             DbHelper.CurrentFullName = null;
             DbHelper.CurrentUsername = null;
             DbHelper.CurrentEmail = null;
-            this.Close(); 
+            this.Close();
         }
 
         private void btnReport_Click(object sender, EventArgs e)
         {
             SetActiveButton(btnReport);
 
-            ReportForm reportsForm = new   ReportForm();
-
+            ReportForm reportsForm = new ReportForm();
             Control mainReportsPanel = reportsForm.Controls["plnReport"];
-
 
             if (mainReportsPanel != null)
             {
@@ -212,26 +208,20 @@ namespace Task_Mangement
             }
         }
 
-        private void lblUserName_Click(object sender, EventArgs e)
-        {
-
-        }
-
-        private void plnMainBar_Paint(object sender, PaintEventArgs e)
-        {
-
-        }
+        private void lblUserName_Click(object sender, EventArgs e) { }
+        private void plnMainBar_Paint(object sender, PaintEventArgs e) { }
 
         private void MainBarForm_Load_1(object sender, EventArgs e)
         {
             lblUserName.Text = DbHelper.CurrentUsername;
             lblEmail.Text = DbHelper.CurrentEmail;
+            AnchorSidebarBottomControls();
         }
 
         public void RefreshUserInfo()
         {
-            lblUserName.Text = DbHelper.CurrentFullName; // غيّر lblUserName لاسم الليبل عندك في MainBarForm
-            lblEmail.Text = DbHelper.CurrentEmail;   // غيّر lblUserEmail لاسم الليبل عندك في MainBarForm
+            lblUserName.Text = DbHelper.CurrentFullName;
+            lblEmail.Text = DbHelper.CurrentEmail;
         }
     }
 }
