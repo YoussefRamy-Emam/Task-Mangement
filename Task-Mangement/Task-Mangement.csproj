@@ -362,4 +362,8 @@
   </Target>
   <Import Project="..\packages\System.ValueTuple.4.6.2\build\net471\System.ValueTuple.targets" Condition="Exists('..\packages\System.ValueTuple.4.6.2\build\net471\System.ValueTuple.targets')" />
   <Import Project="..\packages\Microsoft.Data.SqlClient.8.0.0\build\Microsoft.Data.SqlClient.targets" Condition="Exists('..\packages\Microsoft.Data.SqlClient.8.0.0\build\Microsoft.Data.SqlClient.targets')" />
+  <PropertyGroup>
+    <PostBuildEvent>
+    </PostBuildEvent>
+  </PropertyGroup>
 </Project>
