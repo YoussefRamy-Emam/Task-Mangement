@@ -106,11 +106,11 @@
             this.lblTodoDot = new System.Windows.Forms.Label();
             this.cmbProject = new System.Windows.Forms.ComboBox();
             this.lblProjectFilter = new System.Windows.Forms.Label();
-            this.lblPageSub = new System.Windows.Forms.Label();
             this.lblPageTitle = new System.Windows.Forms.Label();
             this.newProjectTaskToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
             this.contextMenuStrip1 = new System.Windows.Forms.ContextMenuStrip(this.components);
             this.newPersonalTaskToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
+            this.lblPageSub = new System.Windows.Forms.Label();
             this.pnlSBWorkFlow.SuspendLayout();
             this.plnWorkFlow.SuspendLayout();
             this.pnlColDone.SuspendLayout();
@@ -1161,18 +1161,6 @@
             this.lblProjectFilter.Text = "Project";
             this.lblProjectFilter.Click += new System.EventHandler(this.lblProjectFilter_Click);
             // 
-            // lblPageSub
-            // 
-            this.lblPageSub.AutoSize = true;
-            this.lblPageSub.Font = new System.Drawing.Font("Segoe UI", 9.5F);
-            this.lblPageSub.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(100)))), ((int)(((byte)(116)))), ((int)(((byte)(139)))));
-            this.lblPageSub.Location = new System.Drawing.Point(23, 69);
-            this.lblPageSub.Margin = new System.Windows.Forms.Padding(4, 0, 4, 0);
-            this.lblPageSub.Name = "lblPageSub";
-            this.lblPageSub.Size = new System.Drawing.Size(334, 21);
-            this.lblPageSub.TabIndex = 28;
-            this.lblPageSub.Text = "CS312 Project · drag a card to change its status";
-            // 
             // lblPageTitle
             // 
             this.lblPageTitle.AutoSize = true;
@@ -1207,6 +1195,18 @@
             this.newPersonalTaskToolStripMenuItem.Size = new System.Drawing.Size(198, 24);
             this.newPersonalTaskToolStripMenuItem.Text = "New Personal Task";
             // 
+            // lblPageSub
+            // 
+            this.lblPageSub.AutoSize = true;
+            this.lblPageSub.Font = new System.Drawing.Font("Segoe UI", 9.5F);
+            this.lblPageSub.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(100)))), ((int)(((byte)(116)))), ((int)(((byte)(139)))));
+            this.lblPageSub.Location = new System.Drawing.Point(23, 69);
+            this.lblPageSub.Margin = new System.Windows.Forms.Padding(4, 0, 4, 0);
+            this.lblPageSub.Name = "lblPageSub";
+            this.lblPageSub.Size = new System.Drawing.Size(334, 21);
+            this.lblPageSub.TabIndex = 28;
+            this.lblPageSub.Text = "CS312 Project · drag a card to change its status";
+            // 
             // WorkFlow
             // 
             this.AutoScaleDimensions = new System.Drawing.SizeF(8F, 16F);
@@ -1216,6 +1216,7 @@
             this.Controls.Add(this.plnWorkFlow);
             this.Name = "WorkFlow";
             this.Text = "WorkFlow";
+            this.Load += new System.EventHandler(this.WorkFlow_Load);
             this.pnlSBWorkFlow.ResumeLayout(false);
             this.pnlSBWorkFlow.PerformLayout();
             this.plnWorkFlow.ResumeLayout(false);
@@ -1269,7 +1270,6 @@
         private System.Windows.Forms.ToolStripMenuItem newPersonalTaskToolStripMenuItem;
         private System.Windows.Forms.ComboBox cmbProject;
         private System.Windows.Forms.Label lblProjectFilter;
-        private System.Windows.Forms.Label lblPageSub;
         private System.Windows.Forms.Label lblPageTitle;
         private System.Windows.Forms.Panel pnlColTodo;
         private System.Windows.Forms.FlowLayoutPanel flpTodo;
@@ -1334,5 +1334,6 @@
         private System.Windows.Forms.Label lblDoneCount;
         private System.Windows.Forms.Label lblDoneTitle;
         private System.Windows.Forms.Label lblDoneDot;
+        private System.Windows.Forms.Label lblPageSub;
     }
 }

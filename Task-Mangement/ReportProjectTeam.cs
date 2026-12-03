@@ -53,6 +53,12 @@ namespace Task_Mangement
         {
             this.StartPosition = FormStartPosition.CenterParent;
             this.WindowState = FormWindowState.Maximized;
+            plnReport.AutoScroll = true;
+
+            // تكبير ارتفاع الكارتين اللي تحت وتثبيت جملة عدد المهام المتأخرة في الأسفل
+            panel1.Height = 335;
+            pnlCardCompleted.Height = 335;
+            label1.Top = panel1.Height - 30;
 
             // 1. تجهيز حاوية ديناميكية للمهام المتأخرة (panel1)
             panel3.Visible = false;
@@ -60,8 +66,8 @@ namespace Task_Mangement
 
             flpOverdue = new FlowLayoutPanel
             {
-                Location = new Point(16, 54),
-                Size = new Size(panel1.Width - 32, 170),
+                Location = new Point(16, 52),
+                Size = new Size(panel1.Width - 32, panel1.Height - 92),
                 AutoScroll = true,
                 FlowDirection = FlowDirection.TopDown,
                 WrapContents = false,
@@ -84,7 +90,7 @@ namespace Task_Mangement
             flpMemberProgress = new FlowLayoutPanel
             {
                 Location = new Point(15, 55),
-                Size = new Size(pnlCardCompleted.Width - 30, 210),
+                Size = new Size(pnlCardCompleted.Width - 30, pnlCardCompleted.Height - 70),
                 AutoScroll = true,
                 FlowDirection = FlowDirection.TopDown,
                 WrapContents = false,
@@ -265,9 +271,14 @@ namespace Task_Mangement
             int med = projectTasks.Count(t => t.Priority.Equals("Medium", StringComparison.OrdinalIgnoreCase));
             int low = projectTasks.Count(t => t.Priority.Equals("Low", StringComparison.OrdinalIgnoreCase));
 
+            lblTagUrgent.Top = 238;
+            lblTagHigh.Top = 238;
+            lblTagMed.Top = 238;
+            lblTagLow.Top = 238;
+
             int maxVal = Math.Max(1, new[] { urgent, high, med, low }.Max());
-            int baseBottom = 230;
-            int maxBarHeight = 160;
+            int baseBottom = 232;
+            int maxBarHeight = 155;
 
             UpdateSinglePriorityBar(pnlBarUrgent, lblValUrgent, urgent, maxVal, baseBottom, maxBarHeight);
             UpdateSinglePriorityBar(pnlBarHigh, lblValHigh, high, maxVal, baseBottom, maxBarHeight);
@@ -312,7 +323,7 @@ namespace Task_Mangement
             }
             else
             {
-                int rowW = flpOverdue.Width - 18;
+                int rowW = flpOverdue.ClientSize.Width - 22;
                 foreach (var task in overdueTasks)
                 {
                     Panel row = new Panel
@@ -328,7 +339,7 @@ namespace Task_Mangement
                         Font = new Font("Segoe UI Semibold", 9.5F, FontStyle.Bold),
                         ForeColor = Color.FromArgb(17, 24, 39),
                         Location = new Point(12, 10),
-                        Size = new Size(215, 24),
+                        Size = new Size(195, 24),
                         AutoEllipsis = true
                     };
 
@@ -337,8 +348,8 @@ namespace Task_Mangement
                         Text = task.AssigneeName.Split(' ')[0],
                         Font = new Font("Segoe UI", 9.5F),
                         ForeColor = Color.FromArgb(107, 114, 128),
-                        Location = new Point(235, 10),
-                        Size = new Size(125, 24),
+                        Location = new Point(215, 10),
+                        Size = new Size(105, 24),
                         AutoEllipsis = true
                     };
 
@@ -347,8 +358,8 @@ namespace Task_Mangement
                         Text = task.Deadline.Value.ToString("MMM dd"),
                         Font = new Font("Segoe UI Semibold", 9.5F, FontStyle.Bold),
                         ForeColor = Color.FromArgb(220, 38, 38),
-                        Location = new Point(rowW - 92, 10),
-                        Size = new Size(80, 24),
+                        Location = new Point(rowW - 85, 10),
+                        Size = new Size(75, 24),
                         TextAlign = ContentAlignment.MiddleRight
                     };
 
@@ -369,7 +380,7 @@ namespace Task_Mangement
             flpMemberProgress.Controls.Clear();
 
             int maxCompleted = Math.Max(1, memberProgress.Any() ? memberProgress.Max(m => m.CompletedCount) : 1);
-            int rowW = flpMemberProgress.Width - 18;
+            int rowW = flpMemberProgress.ClientSize.Width - 22;
 
             foreach (var m in memberProgress)
             {

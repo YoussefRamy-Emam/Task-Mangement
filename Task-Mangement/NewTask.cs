@@ -8,6 +8,7 @@ namespace Task_Mangement
 {
     public partial class NewTask : Form
     {
+        private readonly int? editTaskId = null;
         private string selectedPriority = "Medium";
         private const string TitlePlaceholder = "Review lecture notes";
         private const string DescPlaceholder = "Chapters 4 and 5 before the quiz";
@@ -16,6 +17,14 @@ namespace Task_Mangement
         {
             InitializeComponent();
             SetupFormDefaults();
+        }
+
+        public NewTask(int taskId)
+        {
+            this.editTaskId = taskId;
+            InitializeComponent();
+            SetupFormDefaults();
+            LoadTaskForEdit(taskId);
         }
 
         private void SetupFormDefaults()
@@ -31,11 +40,7 @@ namespace Task_Mangement
             cmbStatus.SelectedIndex = 0;
 
             // الافتراضي في Priority هو Medium
-            selectedPriority = "Medium";
-            btnLow.BackColor = Color.WhiteSmoke;
-            btnMedium.BackColor = Color.Moccasin;
-            btnHigh.BackColor = Color.WhiteSmoke;
-            btnUrgent.BackColor = Color.WhiteSmoke;
+            SetPrioritySelection("Medium");
 
             // تفعيل الـ Placeholder لخانتي العنوان والوصف
             txtTitle.ForeColor = Color.Gray;
@@ -75,16 +80,92 @@ namespace Task_Mangement
             };
         }
 
-        private void PriorityButton_Click(object sender, EventArgs e)
+        private void SetPrioritySelection(string priority)
         {
             btnLow.BackColor = Color.WhiteSmoke;
             btnMedium.BackColor = Color.WhiteSmoke;
             btnHigh.BackColor = Color.WhiteSmoke;
             btnUrgent.BackColor = Color.WhiteSmoke;
 
+            if (priority.Equals("Low", StringComparison.OrdinalIgnoreCase))
+            {
+                btnLow.BackColor = Color.Moccasin;
+                selectedPriority = "Low";
+            }
+            else if (priority.Equals("High", StringComparison.OrdinalIgnoreCase))
+            {
+                btnHigh.BackColor = Color.Moccasin;
+                selectedPriority = "High";
+            }
+            else if (priority.Equals("Urgent", StringComparison.OrdinalIgnoreCase))
+            {
+                btnUrgent.BackColor = Color.Moccasin;
+                selectedPriority = "Urgent";
+            }
+            else
+            {
+                btnMedium.BackColor = Color.Moccasin;
+                selectedPriority = "Medium";
+            }
+        }
+
+        private void LoadTaskForEdit(int taskId)
+        {
+            this.Text = "Edit Personal Task";
+            btnSave.Text = "Update";
+
+            try
+            {
+                using (SqlConnection conn = DbHelper.GetConnection())
+                {
+                    string query = @"SELECT Title, Description, Priority, Status, Deadline, RemindOneDayBefore 
+                                     FROM Tasks 
+                                     WHERE TaskID = @TaskID";
+
+                    using (SqlCommand cmd = new SqlCommand(query, conn))
+                    {
+                        cmd.Parameters.AddWithValue("@TaskID", taskId);
+                        conn.Open();
+
+                        using (SqlDataReader r = cmd.ExecuteReader())
+                        {
+                            if (r.Read())
+                            {
+                                txtTitle.Text = r["Title"].ToString();
+                                txtTitle.ForeColor = Color.Black;
+
+                                if (r["Description"] != DBNull.Value && !string.IsNullOrWhiteSpace(r["Description"].ToString()))
+                                {
+                                    txtdescripition.Text = r["Description"].ToString();
+                                    txtdescripition.ForeColor = Color.Black;
+                                }
+
+                                string priority = r["Priority"] != DBNull.Value ? r["Priority"].ToString() : "Medium";
+                                SetPrioritySelection(priority);
+
+                                string status = r["Status"] != DBNull.Value ? r["Status"].ToString() : "To Do";
+                                int idx = cmbStatus.FindStringExact(status);
+                                if (idx >= 0) cmbStatus.SelectedIndex = idx;
+
+                                if (r["Deadline"] != DBNull.Value)
+                                    dtpDeadline.Value = Convert.ToDateTime(r["Deadline"]);
+
+                                chkRemind.Checked = r["RemindOneDayBefore"] != DBNull.Value && Convert.ToBoolean(r["RemindOneDayBefore"]);
+                            }
+                        }
+                    }
+                }
+            }
+            catch (SqlException ex)
+            {
+                MessageBox.Show("Error loading task details: " + ex.Message, "Database Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+        }
+
+        private void PriorityButton_Click(object sender, EventArgs e)
+        {
             Button clickedBtn = (Button)sender;
-            clickedBtn.BackColor = Color.Moccasin;
-            selectedPriority = clickedBtn.Text;
+            SetPrioritySelection(clickedBtn.Text);
         }
 
         private void btnSave_Click(object sender, EventArgs e)
@@ -111,8 +192,23 @@ namespace Task_Mangement
             {
                 using (SqlConnection conn = DbHelper.GetConnection())
                 {
-                    string query = @"INSERT INTO Tasks (Title, Description, Priority, Status, Deadline, RemindOneDayBefore, ProjectID, AssignedTo)
-                                     VALUES (@Title, @Description, @Priority, @Status, @Deadline, @Remind, NULL, @UserID)";
+                    string query;
+                    if (editTaskId.HasValue)
+                    {
+                        query = @"UPDATE Tasks 
+                                  SET Title = @Title,
+                                      Description = @Description,
+                                      Priority = @Priority,
+                                      Status = @Status,
+                                      Deadline = @Deadline,
+                                      RemindOneDayBefore = @Remind
+                                  WHERE TaskID = @TaskID";
+                    }
+                    else
+                    {
+                        query = @"INSERT INTO Tasks (Title, Description, Priority, Status, Deadline, RemindOneDayBefore, ProjectID, AssignedTo)
+                                  VALUES (@Title, @Description, @Priority, @Status, @Deadline, @Remind, NULL, @UserID)";
+                    }
 
                     using (SqlCommand cmd = new SqlCommand(query, conn))
                     {
@@ -122,14 +218,19 @@ namespace Task_Mangement
                         cmd.Parameters.AddWithValue("@Status", status);
                         cmd.Parameters.AddWithValue("@Deadline", deadline);
                         cmd.Parameters.AddWithValue("@Remind", remind);
-                        cmd.Parameters.AddWithValue("@UserID", DbHelper.CurrentUserID);
+
+                        if (editTaskId.HasValue)
+                            cmd.Parameters.AddWithValue("@TaskID", editTaskId.Value);
+                        else
+                            cmd.Parameters.AddWithValue("@UserID", DbHelper.CurrentUserID);
 
                         conn.Open();
                         cmd.ExecuteNonQuery();
                     }
                 }
 
-                MessageBox.Show("The task has been saved successfully!", "Success", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                string msg = editTaskId.HasValue ? "The task has been updated successfully!" : "The task has been saved successfully!";
+                MessageBox.Show(msg, "Success", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 this.DialogResult = DialogResult.OK;
                 this.Close();
             }

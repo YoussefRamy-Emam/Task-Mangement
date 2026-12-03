@@ -11,7 +11,14 @@ namespace Task_Mangement
     {
         private const string EmailPlaceholder = "friend@example.com";
         private readonly int projectId;
+        private int activeProjectId;
+        private int projectOwnerId;
         private string projectName = "Project";
+        private bool hasRoleColumn = true;
+        private bool canCurrentUserManage = false;
+
+        private Button btnEditProject;
+        private Panel pnlInviteContainer;
 
         private readonly List<TeamMemberRow> membersList = new List<TeamMemberRow>();
         private readonly HashSet<int> initialMemberIds = new HashSet<int>();
@@ -32,6 +39,7 @@ namespace Task_Mangement
         public TeamMember(int projectId)
         {
             this.projectId = projectId;
+            this.activeProjectId = projectId;
             InitializeComponent();
             SetupUI();
             LoadTeamData();
@@ -43,12 +51,45 @@ namespace Task_Mangement
             this.StartPosition = FormStartPosition.CenterParent;
             this.WindowState = FormWindowState.Maximized;
 
+            if (pnlMembersBorder.Parent is ScrollableControl scrollable)
+                scrollable.AutoScroll = true;
+
+            pnlInviteContainer = txtInviteEmail.Parent as Panel;
+
             btnCancel.Anchor = AnchorStyles.Top | AnchorStyles.Right;
             btnCancel.Left = btnSave.Left - btnCancel.Width - 10;
 
-            cmbInviteRole.SelectedIndex = 0; // "Member" افتراضياً
+            btnEditProject = new Button
+            {
+                Name = "btnEdit",
+                Text = "Edit Project",
+                Size = new Size(125, btnSave.Height),
+                Top = btnSave.Top,
+                Left = btnCancel.Left - 135,
+                Anchor = AnchorStyles.Top | AnchorStyles.Right,
+                BackColor = Color.White,
+                ForeColor = Color.FromArgb(37, 99, 235),
+                FlatStyle = FlatStyle.Flat,
+                Font = new Font("Segoe UI", 9.5F, FontStyle.Bold),
+                Cursor = Cursors.Hand
+            };
+            btnEditProject.FlatAppearance.BorderColor = Color.FromArgb(37, 99, 235);
+            btnEditProject.Click += (s, e) =>
+            {
+                if (activeProjectId == 0) return;
+                New_Project editProjForm = new New_Project(activeProjectId);
+                if (editProjForm.ShowDialog() == DialogResult.OK)
+                {
+                    LoadTeamData();
+                }
+            };
 
-            // تفعيل الـ Placeholder لخانة الإيميل
+            btnSave.Parent.Controls.Add(btnEditProject);
+            btnEditProject.BringToFront();
+
+            if (cmbInviteRole.Items.Count > 0)
+                cmbInviteRole.SelectedIndex = 0;
+
             txtInviteEmail.ForeColor = Color.FromArgb(156, 163, 175);
             txtInviteEmail.Enter += (s, e) =>
             {
@@ -82,7 +123,7 @@ namespace Task_Mangement
             membersList.Clear();
             initialMemberIds.Clear();
 
-            int targetProjectId = projectId;
+            activeProjectId = projectId;
 
             try
             {
@@ -90,8 +131,13 @@ namespace Task_Mangement
                 {
                     conn.Open();
 
-                    // لو اتفتح بدون ID صريح، هات أول مشروع يخص المستخدم
-                    if (targetProjectId == 0)
+                    using (SqlCommand colCmd = new SqlCommand("SELECT COL_LENGTH('ProjectMembers', 'Role')", conn))
+                    {
+                        object colLen = colCmd.ExecuteScalar();
+                        hasRoleColumn = colLen != null && colLen != DBNull.Value;
+                    }
+
+                    if (activeProjectId == 0)
                     {
                         string fallbackSql = @"SELECT TOP 1 P.ProjectID 
                                                FROM Projects P
@@ -102,32 +148,29 @@ namespace Task_Mangement
                         {
                             fbCmd.Parameters.AddWithValue("@UID", DbHelper.CurrentUserID);
                             object res = fbCmd.ExecuteScalar();
-                            if (res != null) targetProjectId = Convert.ToInt32(res);
+                            if (res != null) activeProjectId = Convert.ToInt32(res);
                         }
                     }
 
-                    if (targetProjectId == 0)
+                    if (activeProjectId == 0)
                     {
                         RenderMembersTable();
                         return;
                     }
 
-                    // 1. جلب اسم المشروع وصاحبه
-                    int ownerId = 0;
                     using (SqlCommand pCmd = new SqlCommand("SELECT ProjectName, OwnerID FROM Projects WHERE ProjectID = @PID", conn))
                     {
-                        pCmd.Parameters.AddWithValue("@PID", targetProjectId);
+                        pCmd.Parameters.AddWithValue("@PID", activeProjectId);
                         using (SqlDataReader pr = pCmd.ExecuteReader())
                         {
                             if (pr.Read())
                             {
                                 projectName = pr["ProjectName"].ToString();
-                                ownerId = Convert.ToInt32(pr["OwnerID"]);
+                                projectOwnerId = Convert.ToInt32(pr["OwnerID"]);
                             }
                         }
                     }
 
-                    // 2. جلب بيانات الـ Owner وعدد مهامه المفتوحة في المشروع
                     string ownerSql = @"
                         SELECT U.UserID, U.FullName, U.Email, ISNULL(U.IsOnline, 0) AS IsOnline,
                                (SELECT COUNT(*) FROM Tasks T WHERE T.ProjectID = @PID AND T.AssignedTo = U.UserID AND LOWER(T.Status) <> 'done') AS OpenTasks
@@ -136,8 +179,8 @@ namespace Task_Mangement
 
                     using (SqlCommand oCmd = new SqlCommand(ownerSql, conn))
                     {
-                        oCmd.Parameters.AddWithValue("@PID", targetProjectId);
-                        oCmd.Parameters.AddWithValue("@OwnerID", ownerId);
+                        oCmd.Parameters.AddWithValue("@PID", activeProjectId);
+                        oCmd.Parameters.AddWithValue("@OwnerID", projectOwnerId);
                         using (SqlDataReader or = oCmd.ExecuteReader())
                         {
                             if (or.Read())
@@ -158,9 +201,9 @@ namespace Task_Mangement
                         }
                     }
 
-                    // 3. جلب باقي الأعضاء من ProjectMembers
-                    string membersSql = @"
-                        SELECT U.UserID, U.FullName, U.Email, ISNULL(U.IsOnline, 0) AS IsOnline,
+                    string roleSelect = hasRoleColumn ? "ISNULL(PM.Role, 'Member') AS MemberRole," : "'Member' AS MemberRole,";
+                    string membersSql = $@"
+                        SELECT U.UserID, U.FullName, U.Email, {roleSelect} ISNULL(U.IsOnline, 0) AS IsOnline,
                                (SELECT COUNT(*) FROM Tasks T WHERE T.ProjectID = @PID AND T.AssignedTo = U.UserID AND LOWER(T.Status) <> 'done') AS OpenTasks
                         FROM ProjectMembers PM
                         INNER JOIN Users U ON PM.UserID = U.UserID
@@ -169,8 +212,8 @@ namespace Task_Mangement
 
                     using (SqlCommand mCmd = new SqlCommand(membersSql, conn))
                     {
-                        mCmd.Parameters.AddWithValue("@PID", targetProjectId);
-                        mCmd.Parameters.AddWithValue("@OwnerID", ownerId);
+                        mCmd.Parameters.AddWithValue("@PID", activeProjectId);
+                        mCmd.Parameters.AddWithValue("@OwnerID", projectOwnerId);
                         using (SqlDataReader mr = mCmd.ExecuteReader())
                         {
                             while (mr.Read())
@@ -181,7 +224,7 @@ namespace Task_Mangement
                                     UserID = uid,
                                     FullName = mr["FullName"].ToString(),
                                     Email = mr["Email"].ToString(),
-                                    Role = "Member",
+                                    Role = mr["MemberRole"].ToString(),
                                     OpenTasks = Convert.ToInt32(mr["OpenTasks"]),
                                     IsOnline = Convert.ToBoolean(mr["IsOnline"]),
                                     IsOwner = false
@@ -197,28 +240,65 @@ namespace Task_Mangement
                 MessageBox.Show("Error loading team members: " + ex.Message, "Database Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
 
+            var currentUserEntry = membersList.FirstOrDefault(m => m.UserID == DbHelper.CurrentUserID);
+            canCurrentUserManage = (projectOwnerId == DbHelper.CurrentUserID) ||
+                                   (currentUserEntry != null && currentUserEntry.Role.Equals("Admin", StringComparison.OrdinalIgnoreCase));
+
+            ApplyRolePermissions();
             RenderMembersTable();
+        }
+
+        private void ApplyRolePermissions()
+        {
+            if (pnlInviteContainer != null)
+            {
+                pnlInviteContainer.Visible = canCurrentUserManage;
+            }
+
+            if (btnEditProject != null)
+            {
+                btnEditProject.Visible = canCurrentUserManage;
+            }
+            btnSave.Visible = canCurrentUserManage;
+        }
+
+        private void AdjustTableColumnsSpacing()
+        {
+            if (tblMembers.ColumnStyles.Count >= 5)
+            {
+                tblMembers.ColumnStyles[0] = new ColumnStyle(SizeType.Percent, 36F); // Member
+                tblMembers.ColumnStyles[1] = new ColumnStyle(SizeType.Percent, 17F); // Role
+                tblMembers.ColumnStyles[2] = new ColumnStyle(SizeType.Percent, 21F); // Open tasks
+                tblMembers.ColumnStyles[3] = new ColumnStyle(SizeType.Percent, 15F); // Status
+                tblMembers.ColumnStyles[4] = new ColumnStyle(SizeType.Percent, 11F); // Action
+            }
         }
 
         private void RenderMembersTable()
         {
-            lblSubtitle.Text = $"{projectName} · {membersList.Count} {(membersList.Count == 1 ? "member" : "members")}";
+            lblSubtitle.Text = canCurrentUserManage
+                ? $"{projectName} · {membersList.Count} {(membersList.Count == 1 ? "member" : "members")} (Click any member with open tasks to edit)"
+                : $"{projectName} · {membersList.Count} {(membersList.Count == 1 ? "member" : "members")}";
 
             tblMembers.SuspendLayout();
+            AdjustTableColumnsSpacing();
+
             tblMembers.Controls.Clear();
             tblMembers.RowStyles.Clear();
 
             int totalRows = membersList.Count + 1;
             tblMembers.RowCount = totalRows;
 
-            // صف الهيدر (40px) + كل عضو (64px)
-            tblMembers.RowStyles.Add(new RowStyle(SizeType.Absolute, 40F));
+            tblMembers.RowStyles.Add(new RowStyle(SizeType.Absolute, 42F));
             for (int i = 0; i < membersList.Count; i++)
             {
-                tblMembers.RowStyles.Add(new RowStyle(SizeType.Absolute, 64F));
+                tblMembers.RowStyles.Add(new RowStyle(SizeType.Absolute, 66F));
             }
 
-            // إعادة إضافة أعمدة الهيدر
+            lblColRole.Padding = new Padding(14, 0, 0, 0);
+            lblColOpenTasks.Padding = new Padding(16, 0, 0, 0);
+            lblColStatus.Padding = new Padding(16, 0, 0, 0);
+
             tblMembers.Controls.Add(lblColMember, 0, 0);
             tblMembers.Controls.Add(lblColRole, 1, 0);
             tblMembers.Controls.Add(lblColOpenTasks, 2, 0);
@@ -229,20 +309,22 @@ namespace Task_Mangement
             {
                 var m = membersList[i];
                 int rowIndex = i + 1;
+                bool canOpenMemberTasks = canCurrentUserManage && m.OpenTasks > 0;
 
                 // العمود 0: الأفاتار + الاسم + الإيميل
                 Panel pnlMember = new Panel
                 {
                     BackColor = Color.White,
                     Dock = DockStyle.Fill,
-                    Margin = new Padding(0, 0, 0, 1)
+                    Margin = new Padding(0, 0, 0, 1),
+                    Cursor = canOpenMemberTasks ? Cursors.Hand : Cursors.Default
                 };
 
                 string initial = !string.IsNullOrWhiteSpace(m.FullName) ? m.FullName.Substring(0, 1).ToUpper() : "?";
                 Panel pnlAvatar = new Panel
                 {
                     BackColor = Color.FromArgb(37, 99, 235),
-                    Location = new Point(20, 14),
+                    Location = new Point(20, 15),
                     Size = new Size(36, 36)
                 };
                 Label lblAvatar = new Label
@@ -260,7 +342,7 @@ namespace Task_Mangement
                     AutoSize = true,
                     Font = new Font("Segoe UI", 10F, FontStyle.Bold),
                     ForeColor = Color.FromArgb(17, 24, 39),
-                    Location = new Point(68, 13),
+                    Location = new Point(68, 14),
                     Text = m.FullName
                 };
 
@@ -269,7 +351,7 @@ namespace Task_Mangement
                     AutoSize = true,
                     Font = new Font("Segoe UI", 8.5F, FontStyle.Regular),
                     ForeColor = Color.FromArgb(107, 114, 128),
-                    Location = new Point(68, 34),
+                    Location = new Point(68, 35),
                     Text = m.Email
                 };
 
@@ -277,44 +359,102 @@ namespace Task_Mangement
                 pnlMember.Controls.Add(lblName);
                 pnlMember.Controls.Add(lblEmail);
 
-                // العمود 1: البادج بتاع الـ Role
+                if (canOpenMemberTasks)
+                {
+                    EventHandler openMemberTasks = (s, e) => OpenMemberTasksEditor(m);
+                    pnlMember.Click += openMemberTasks;
+                    pnlAvatar.Click += openMemberTasks;
+                    lblAvatar.Click += openMemberTasks;
+                    lblName.Click += openMemberTasks;
+                    lblEmail.Click += openMemberTasks;
+
+                    pnlMember.MouseEnter += (s, e) => pnlMember.BackColor = Color.FromArgb(248, 250, 252);
+                    pnlMember.MouseLeave += (s, e) => pnlMember.BackColor = Color.White;
+                }
+
+                // العمود 1: الـ Role
                 Panel pnlRole = new Panel
                 {
                     BackColor = Color.White,
                     Dock = DockStyle.Fill,
                     Margin = new Padding(0, 0, 0, 1)
                 };
-                Panel pnlBadge = new Panel
-                {
-                    BackColor = m.IsOwner ? Color.FromArgb(224, 231, 255) : Color.FromArgb(243, 244, 246),
-                    Location = new Point(12, 19),
-                    Size = new Size(76, 24)
-                };
-                Label lblBadge = new Label
-                {
-                    Dock = DockStyle.Fill,
-                    Font = new Font("Segoe UI", 8.5F, FontStyle.Bold),
-                    ForeColor = m.IsOwner ? Color.FromArgb(55, 48, 163) : Color.FromArgb(75, 85, 99),
-                    Text = m.Role,
-                    TextAlign = ContentAlignment.MiddleCenter
-                };
-                pnlBadge.Controls.Add(lblBadge);
-                pnlRole.Controls.Add(pnlBadge);
 
-                // العمود 2: Open tasks
+                if (m.IsOwner || !canCurrentUserManage)
+                {
+                    Panel pnlBadge = new Panel
+                    {
+                        BackColor = m.IsOwner ? Color.FromArgb(224, 231, 255) : Color.FromArgb(243, 244, 246),
+                        Location = new Point(14, 20),
+                        Size = new Size(92, 26)
+                    };
+                    Label lblBadge = new Label
+                    {
+                        Dock = DockStyle.Fill,
+                        Font = new Font("Segoe UI", 8.5F, FontStyle.Bold),
+                        ForeColor = m.IsOwner ? Color.FromArgb(55, 48, 163) : Color.FromArgb(75, 85, 99),
+                        Text = m.Role,
+                        TextAlign = ContentAlignment.MiddleCenter
+                    };
+                    pnlBadge.Controls.Add(lblBadge);
+                    pnlRole.Controls.Add(pnlBadge);
+                }
+                else
+                {
+                    ComboBox cmbMemberRole = new ComboBox
+                    {
+                        DropDownStyle = ComboBoxStyle.DropDownList,
+                        Font = new Font("Segoe UI", 8.8F, FontStyle.Bold),
+                        ForeColor = Color.FromArgb(55, 65, 81),
+                        Location = new Point(14, 19),
+                        Size = new Size(105, 28)
+                    };
+
+                    if (cmbInviteRole.Items.Count > 0)
+                    {
+                        foreach (var item in cmbInviteRole.Items)
+                            cmbMemberRole.Items.Add(item.ToString());
+                    }
+                    else
+                    {
+                        cmbMemberRole.Items.AddRange(new object[] { "Member", "Admin" });
+                    }
+
+                    int roleIdx = cmbMemberRole.FindStringExact(m.Role);
+                    if (roleIdx < 0)
+                    {
+                        cmbMemberRole.Items.Add(m.Role);
+                        roleIdx = cmbMemberRole.Items.Count - 1;
+                    }
+                    cmbMemberRole.SelectedIndex = roleIdx;
+
+                    cmbMemberRole.SelectedIndexChanged += (s, e) =>
+                    {
+                        m.Role = cmbMemberRole.SelectedItem?.ToString() ?? "Member";
+                    };
+
+                    pnlRole.Controls.Add(cmbMemberRole);
+                }
+
+                // العمود 2: Open tasks (غير قابل للضغط إذا كان 0)
                 Label lblTasks = new Label
                 {
                     BackColor = Color.White,
                     Dock = DockStyle.Fill,
-                    Font = new Font("Segoe UI", 10F, FontStyle.Regular),
-                    ForeColor = Color.FromArgb(17, 24, 39),
+                    Font = new Font("Segoe UI", 9.8F, canOpenMemberTasks ? FontStyle.Bold : FontStyle.Regular),
+                    ForeColor = canOpenMemberTasks ? Color.FromArgb(37, 99, 235) : Color.FromArgb(107, 114, 128),
                     Margin = new Padding(0, 0, 0, 1),
-                    Padding = new Padding(12, 0, 0, 0),
-                    Text = m.OpenTasks.ToString(),
-                    TextAlign = ContentAlignment.MiddleLeft
+                    Padding = new Padding(16, 0, 0, 0),
+                    Text = canOpenMemberTasks ? $"{m.OpenTasks}  (Manage)" : m.OpenTasks.ToString(),
+                    TextAlign = ContentAlignment.MiddleLeft,
+                    Cursor = canOpenMemberTasks ? Cursors.Hand : Cursors.Default
                 };
+                if (canOpenMemberTasks)
+                {
+                    lblTasks.Click += (s, e) => OpenMemberTasksEditor(m);
+                }
 
-                // العمود 3: Status (Online / Offline)
+                // العمود 3: Status
                 Panel pnlStatus = new Panel
                 {
                     BackColor = Color.White,
@@ -324,7 +464,7 @@ namespace Task_Mangement
                 Panel pnlDot = new Panel
                 {
                     BackColor = m.IsOnline ? Color.FromArgb(16, 185, 129) : Color.FromArgb(156, 163, 175),
-                    Location = new Point(12, 26),
+                    Location = new Point(16, 28),
                     Size = new Size(10, 10)
                 };
                 Label lblStatus = new Label
@@ -332,15 +472,15 @@ namespace Task_Mangement
                     AutoSize = true,
                     Font = new Font("Segoe UI", 9.5F, FontStyle.Regular),
                     ForeColor = Color.FromArgb(55, 65, 81),
-                    Location = new Point(28, 22),
+                    Location = new Point(32, 23),
                     Text = m.IsOnline ? "Online" : "Offline"
                 };
                 pnlStatus.Controls.Add(pnlDot);
                 pnlStatus.Controls.Add(lblStatus);
 
-                // العمود 4: زرار Remove للأعضاء غير الـ Owner
+                // العمود 4: زرار Remove
                 Control actionCtrl;
-                if (m.IsOwner)
+                if (m.IsOwner || !canCurrentUserManage)
                 {
                     actionCtrl = new Panel
                     {
@@ -359,7 +499,7 @@ namespace Task_Mangement
                         Font = new Font("Segoe UI", 9.5F, FontStyle.Regular),
                         ForeColor = Color.FromArgb(220, 38, 38),
                         Margin = new Padding(0, 0, 0, 1),
-                        Padding = new Padding(12, 0, 0, 0),
+                        Padding = new Padding(14, 0, 0, 0),
                         Text = "Remove",
                         TextAlign = ContentAlignment.MiddleLeft
                     };
@@ -378,15 +518,36 @@ namespace Task_Mangement
                 tblMembers.Controls.Add(actionCtrl, 4, rowIndex);
             }
 
-            // ضبط ارتفاع الجدول تلقائياً حسب عدد الصفوف
-            int tableHeight = 40 + (membersList.Count * 64) + 2;
-            pnlMembersBorder.Height = Math.Max(106, tableHeight);
+            int tableHeight = 42 + (membersList.Count * 66) + 2;
+            pnlMembersBorder.Height = Math.Max(108, tableHeight);
+
+            if (pnlInviteContainer != null && pnlInviteContainer.Visible)
+            {
+                pnlInviteContainer.Top = pnlMembersBorder.Bottom + 18;
+            }
 
             tblMembers.ResumeLayout();
         }
 
+        private void OpenMemberTasksEditor(TeamMemberRow member)
+        {
+            if (activeProjectId == 0 || !canCurrentUserManage || member.OpenTasks <= 0) return;
+
+            var teamOptions = membersList
+                .Select(x => new KeyValuePair<int, string>(x.UserID, x.FullName))
+                .ToList();
+
+            using (MemberTasksDialog dlg = new MemberTasksDialog(activeProjectId, projectName, member.UserID, member.FullName, teamOptions))
+            {
+                dlg.ShowDialog(this);
+                LoadTeamData();
+            }
+        }
+
         private void btnSendInvite_Click(object sender, EventArgs e)
         {
+            if (!canCurrentUserManage) return;
+
             errorProviderInvite.Clear();
             string inviteInput = txtInviteEmail.Text.Trim();
 
@@ -454,15 +615,17 @@ namespace Task_Mangement
 
         private void btnSave_Click(object sender, EventArgs e)
         {
-            if (projectId == 0)
+            if (activeProjectId == 0 || !canCurrentUserManage)
             {
                 this.Close();
                 return;
             }
 
-            var currentNonOwnerIds = new HashSet<int>(membersList.Where(m => !m.IsOwner).Select(m => m.UserID));
+            var nonOwners = membersList.Where(m => !m.IsOwner).ToList();
+            var currentNonOwnerIds = new HashSet<int>(nonOwners.Select(m => m.UserID));
             var addedIds = currentNonOwnerIds.Except(initialMemberIds).ToList();
             var removedIds = initialMemberIds.Except(currentNonOwnerIds).ToList();
+            var existingIds = currentNonOwnerIds.Intersect(initialMemberIds).ToList();
 
             try
             {
@@ -473,26 +636,46 @@ namespace Task_Mangement
                     {
                         try
                         {
-                            // 1. حذف الأعضاء اللي اتعملهم Remove
                             foreach (int remId in removedIds)
                             {
                                 using (SqlCommand delCmd = new SqlCommand("DELETE FROM ProjectMembers WHERE ProjectID = @PID AND UserID = @UID", conn, trans))
                                 {
-                                    delCmd.Parameters.AddWithValue("@PID", projectId);
+                                    delCmd.Parameters.AddWithValue("@PID", activeProjectId);
                                     delCmd.Parameters.AddWithValue("@UID", remId);
                                     delCmd.ExecuteNonQuery();
                                 }
                             }
 
-                            // 2. إضافة الأعضاء الجداد وإرسال إشعار لكل واحد
+                            if (hasRoleColumn)
+                            {
+                                foreach (int exId in existingIds)
+                                {
+                                    var memberObj = nonOwners.First(m => m.UserID == exId);
+                                    using (SqlCommand roleCmd = new SqlCommand("UPDATE ProjectMembers SET Role = @Role WHERE ProjectID = @PID AND UserID = @UID", conn, trans))
+                                    {
+                                        roleCmd.Parameters.AddWithValue("@Role", memberObj.Role);
+                                        roleCmd.Parameters.AddWithValue("@PID", activeProjectId);
+                                        roleCmd.Parameters.AddWithValue("@UID", exId);
+                                        roleCmd.ExecuteNonQuery();
+                                    }
+                                }
+                            }
+
                             string senderName = string.IsNullOrWhiteSpace(DbHelper.CurrentFullName) ? "Someone" : DbHelper.CurrentFullName;
 
                             foreach (int addId in addedIds)
                             {
-                                using (SqlCommand insCmd = new SqlCommand("INSERT INTO ProjectMembers (ProjectID, UserID) VALUES (@PID, @UID)", conn, trans))
+                                var memberObj = nonOwners.First(m => m.UserID == addId);
+                                string insSql = hasRoleColumn
+                                    ? "INSERT INTO ProjectMembers (ProjectID, UserID, Role) VALUES (@PID, @UID, @Role)"
+                                    : "INSERT INTO ProjectMembers (ProjectID, UserID) VALUES (@PID, @UID)";
+
+                                using (SqlCommand insCmd = new SqlCommand(insSql, conn, trans))
                                 {
-                                    insCmd.Parameters.AddWithValue("@PID", projectId);
+                                    insCmd.Parameters.AddWithValue("@PID", activeProjectId);
                                     insCmd.Parameters.AddWithValue("@UID", addId);
+                                    if (hasRoleColumn)
+                                        insCmd.Parameters.AddWithValue("@Role", memberObj.Role);
                                     insCmd.ExecuteNonQuery();
                                 }
 
@@ -502,7 +685,7 @@ namespace Task_Mangement
                                 {
                                     notifCmd.Parameters.AddWithValue("@UID", addId);
                                     notifCmd.Parameters.AddWithValue("@Title", $"{senderName} added you to a project");
-                                    notifCmd.Parameters.AddWithValue("@Details", $"You are now a member of \"{projectName}\"");
+                                    notifCmd.Parameters.AddWithValue("@Details", $"You are now a {memberObj.Role} in \"{projectName}\"");
                                     notifCmd.ExecuteNonQuery();
                                 }
                             }
@@ -534,5 +717,391 @@ namespace Task_Mangement
         }
 
         private void TeamMember_Load(object sender, EventArgs e) { }
+
+        private class MemberTasksDialog : Form
+        {
+            private readonly int projId;
+            private readonly string projName;
+            private readonly int memberId;
+            private readonly string memberName;
+            private readonly List<KeyValuePair<int, string>> teamMembers;
+
+            private ListBox lstTasks;
+            private TextBox txtTitle;
+            private TextBox txtDescription;
+            private ComboBox cmbStatus;
+            private ComboBox cmbPriority;
+            private ComboBox cmbAssignee;
+            private DateTimePicker dtpDeadline;
+            private Button btnUpdateTask;
+            private Button btnDeleteTask;
+            private Label lblCountInfo;
+
+            private class TaskRecord
+            {
+                public int TaskID { get; set; }
+                public string Title { get; set; }
+                public string Description { get; set; }
+                public string Status { get; set; }
+                public string Priority { get; set; }
+                public DateTime Deadline { get; set; }
+                public int AssignedTo { get; set; }
+
+                public override string ToString()
+                {
+                    return $"[{Status}]  {Title}  ({Deadline:MMM dd})";
+                }
+            }
+
+            private readonly List<TaskRecord> tasks = new List<TaskRecord>();
+
+            public MemberTasksDialog(int projId, string projName, int memberId, string memberName, List<KeyValuePair<int, string>> teamMembers)
+            {
+                this.projId = projId;
+                this.projName = projName;
+                this.memberId = memberId;
+                this.memberName = memberName;
+                this.teamMembers = teamMembers;
+
+                BuildDialogUI();
+                LoadMemberTasks();
+            }
+
+            private void BuildDialogUI()
+            {
+                this.Text = $"{memberName} - Tasks in {projName}";
+                this.Size = new Size(860, 540);
+                this.StartPosition = FormStartPosition.CenterParent;
+                this.FormBorderStyle = FormBorderStyle.FixedDialog;
+                this.MaximizeBox = false;
+                this.MinimizeBox = false;
+                this.BackColor = Color.FromArgb(248, 250, 252);
+
+                Label lblHeader = new Label
+                {
+                    Text = $"Tasks assigned to {memberName}",
+                    Font = new Font("Segoe UI", 14F, FontStyle.Bold),
+                    ForeColor = Color.FromArgb(15, 23, 42),
+                    Location = new Point(22, 16),
+                    AutoSize = true
+                };
+
+                lblCountInfo = new Label
+                {
+                    Text = $"Project: {projName}",
+                    Font = new Font("Segoe UI", 9.5F),
+                    ForeColor = Color.FromArgb(100, 116, 139),
+                    Location = new Point(24, 46),
+                    AutoSize = true
+                };
+
+                lstTasks = new ListBox
+                {
+                    Location = new Point(22, 80),
+                    Size = new Size(340, 395),
+                    Font = new Font("Segoe UI", 10F),
+                    BorderStyle = BorderStyle.FixedSingle,
+                    BackColor = Color.White,
+                    ItemHeight = 28
+                };
+                lstTasks.SelectedIndexChanged += (s, e) => PopulateEditorFromSelection();
+
+                Panel pnlEditor = new Panel
+                {
+                    Location = new Point(380, 80),
+                    Size = new Size(445, 395),
+                    BackColor = Color.White,
+                    BorderStyle = BorderStyle.FixedSingle
+                };
+
+                Label lblEditHeader = new Label
+                {
+                    Text = "Edit Selected Task",
+                    Font = new Font("Segoe UI", 11.5F, FontStyle.Bold),
+                    ForeColor = Color.FromArgb(30, 41, 59),
+                    Location = new Point(18, 14),
+                    AutoSize = true
+                };
+
+                Label lblT = new Label { Text = "Task Title", Font = new Font("Segoe UI", 9F, FontStyle.Bold), ForeColor = Color.FromArgb(71, 85, 105), Location = new Point(18, 48), AutoSize = true };
+                txtTitle = new TextBox { Location = new Point(18, 68), Size = new Size(405, 28), Font = new Font("Segoe UI", 10F), BorderStyle = BorderStyle.FixedSingle };
+
+                Label lblD = new Label { Text = "Description", Font = new Font("Segoe UI", 9F, FontStyle.Bold), ForeColor = Color.FromArgb(71, 85, 105), Location = new Point(18, 104), AutoSize = true };
+                txtDescription = new TextBox { Location = new Point(18, 124), Size = new Size(405, 68), Font = new Font("Segoe UI", 9.5F), Multiline = true, ScrollBars = ScrollBars.Vertical, BorderStyle = BorderStyle.FixedSingle };
+
+                Label lblS = new Label { Text = "Status", Font = new Font("Segoe UI", 9F, FontStyle.Bold), ForeColor = Color.FromArgb(71, 85, 105), Location = new Point(18, 204), AutoSize = true };
+                cmbStatus = new ComboBox { Location = new Point(18, 224), Size = new Size(192, 28), Font = new Font("Segoe UI", 9.5F), DropDownStyle = ComboBoxStyle.DropDownList };
+                cmbStatus.Items.AddRange(new object[] { "To Do", "In Progress", "Done" });
+
+                Label lblP = new Label { Text = "Priority", Font = new Font("Segoe UI", 9F, FontStyle.Bold), ForeColor = Color.FromArgb(71, 85, 105), Location = new Point(231, 204), AutoSize = true };
+                cmbPriority = new ComboBox { Location = new Point(231, 224), Size = new Size(192, 28), Font = new Font("Segoe UI", 9.5F), DropDownStyle = ComboBoxStyle.DropDownList };
+                cmbPriority.Items.AddRange(new object[] { "Low", "Medium", "High" });
+
+                Label lblA = new Label { Text = "Assigned To", Font = new Font("Segoe UI", 9F, FontStyle.Bold), ForeColor = Color.FromArgb(71, 85, 105), Location = new Point(18, 264), AutoSize = true };
+                cmbAssignee = new ComboBox { Location = new Point(18, 284), Size = new Size(192, 28), Font = new Font("Segoe UI", 9.5F), DropDownStyle = ComboBoxStyle.DropDownList };
+                foreach (var tm in teamMembers)
+                    cmbAssignee.Items.Add(new ComboItem(tm.Key, tm.Value));
+
+                Label lblDl = new Label { Text = "Deadline", Font = new Font("Segoe UI", 9F, FontStyle.Bold), ForeColor = Color.FromArgb(71, 85, 105), Location = new Point(231, 264), AutoSize = true };
+                dtpDeadline = new DateTimePicker { Location = new Point(231, 284), Size = new Size(192, 28), Font = new Font("Segoe UI", 9.5F), Format = DateTimePickerFormat.Short };
+
+                btnUpdateTask = new Button
+                {
+                    Text = "Save Task Changes",
+                    Location = new Point(268, 338),
+                    Size = new Size(155, 36),
+                    BackColor = Color.FromArgb(37, 99, 235),
+                    ForeColor = Color.White,
+                    FlatStyle = FlatStyle.Flat,
+                    Font = new Font("Segoe UI", 9.5F, FontStyle.Bold),
+                    Cursor = Cursors.Hand
+                };
+                btnUpdateTask.FlatAppearance.BorderSize = 0;
+                btnUpdateTask.Click += BtnUpdateTask_Click;
+
+                btnDeleteTask = new Button
+                {
+                    Text = "Delete Task",
+                    Location = new Point(18, 338),
+                    Size = new Size(115, 36),
+                    BackColor = Color.FromArgb(220, 38, 38),
+                    ForeColor = Color.White,
+                    FlatStyle = FlatStyle.Flat,
+                    Font = new Font("Segoe UI", 9.5F, FontStyle.Bold),
+                    Cursor = Cursors.Hand
+                };
+                btnDeleteTask.FlatAppearance.BorderSize = 0;
+                btnDeleteTask.Click += BtnDeleteTask_Click;
+
+                pnlEditor.Controls.AddRange(new Control[]
+                {
+                    lblEditHeader, lblT, txtTitle, lblD, txtDescription,
+                    lblS, cmbStatus, lblP, cmbPriority, lblA, cmbAssignee,
+                    lblDl, dtpDeadline, btnUpdateTask, btnDeleteTask
+                });
+
+                this.Controls.Add(lblHeader);
+                this.Controls.Add(lblCountInfo);
+                this.Controls.Add(lstTasks);
+                this.Controls.Add(pnlEditor);
+            }
+
+            private void LoadMemberTasks()
+            {
+                tasks.Clear();
+                lstTasks.Items.Clear();
+
+                try
+                {
+                    using (SqlConnection conn = DbHelper.GetConnection())
+                    {
+                        string sql = @"SELECT TaskID, Title, ISNULL(Description, '') AS Description,
+                                              ISNULL(Status, 'To Do') AS Status,
+                                              ISNULL(Priority, 'Medium') AS Priority,
+                                              Deadline, AssignedTo
+                                       FROM Tasks
+                                       WHERE ProjectID = @PID AND AssignedTo = @UID
+                                       ORDER BY Deadline ASC";
+
+                        using (SqlCommand cmd = new SqlCommand(sql, conn))
+                        {
+                            cmd.Parameters.AddWithValue("@PID", projId);
+                            cmd.Parameters.AddWithValue("@UID", memberId);
+                            conn.Open();
+
+                            using (SqlDataReader r = cmd.ExecuteReader())
+                            {
+                                while (r.Read())
+                                {
+                                    var t = new TaskRecord
+                                    {
+                                        TaskID = Convert.ToInt32(r["TaskID"]),
+                                        Title = r["Title"].ToString(),
+                                        Description = r["Description"].ToString(),
+                                        Status = r["Status"].ToString(),
+                                        Priority = r["Priority"].ToString(),
+                                        Deadline = r["Deadline"] != DBNull.Value ? Convert.ToDateTime(r["Deadline"]) : DateTime.Today,
+                                        AssignedTo = Convert.ToInt32(r["AssignedTo"])
+                                    };
+                                    tasks.Add(t);
+                                    lstTasks.Items.Add(t);
+                                }
+                            }
+                        }
+                    }
+                }
+                catch (SqlException ex)
+                {
+                    MessageBox.Show("Error loading member tasks: " + ex.Message, "Database Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                }
+
+                lblCountInfo.Text = $"Project: {projName} · {tasks.Count} {(tasks.Count == 1 ? "task" : "tasks")} found";
+
+                if (lstTasks.Items.Count > 0)
+                {
+                    lstTasks.SelectedIndex = 0;
+                    SetEditorEnabled(true);
+                }
+                else
+                {
+                    txtTitle.Clear();
+                    txtDescription.Clear();
+                    SetEditorEnabled(false);
+                }
+            }
+
+            private void SetEditorEnabled(bool enabled)
+            {
+                txtTitle.Enabled = enabled;
+                txtDescription.Enabled = enabled;
+                cmbStatus.Enabled = enabled;
+                cmbPriority.Enabled = enabled;
+                cmbAssignee.Enabled = enabled;
+                dtpDeadline.Enabled = enabled;
+                btnUpdateTask.Enabled = enabled;
+                btnDeleteTask.Enabled = enabled;
+            }
+
+            private void PopulateEditorFromSelection()
+            {
+                if (!(lstTasks.SelectedItem is TaskRecord selected)) return;
+
+                txtTitle.Text = selected.Title;
+                txtDescription.Text = selected.Description;
+                dtpDeadline.Value = selected.Deadline;
+
+                int sIdx = cmbStatus.FindStringExact(selected.Status);
+                if (sIdx < 0)
+                {
+                    cmbStatus.Items.Add(selected.Status);
+                    sIdx = cmbStatus.Items.Count - 1;
+                }
+                cmbStatus.SelectedIndex = sIdx;
+
+                int pIdx = cmbPriority.FindStringExact(selected.Priority);
+                if (pIdx < 0)
+                {
+                    cmbPriority.Items.Add(selected.Priority);
+                    pIdx = cmbPriority.Items.Count - 1;
+                }
+                cmbPriority.SelectedIndex = pIdx;
+
+                for (int i = 0; i < cmbAssignee.Items.Count; i++)
+                {
+                    if (cmbAssignee.Items[i] is ComboItem ci && ci.Id == selected.AssignedTo)
+                    {
+                        cmbAssignee.SelectedIndex = i;
+                        break;
+                    }
+                }
+            }
+
+            private void BtnUpdateTask_Click(object sender, EventArgs e)
+            {
+                if (!(lstTasks.SelectedItem is TaskRecord selected)) return;
+
+                string newTitle = txtTitle.Text.Trim();
+                if (string.IsNullOrWhiteSpace(newTitle))
+                {
+                    MessageBox.Show("Task title cannot be empty.", "Validation", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    txtTitle.Focus();
+                    return;
+                }
+
+                string newDesc = txtDescription.Text.Trim();
+                string newStatus = cmbStatus.SelectedItem?.ToString() ?? selected.Status;
+                string newPriority = cmbPriority.SelectedItem?.ToString() ?? selected.Priority;
+                DateTime newDeadline = dtpDeadline.Value.Date;
+                int newAssigneeId = (cmbAssignee.SelectedItem is ComboItem ci) ? ci.Id : selected.AssignedTo;
+
+                try
+                {
+                    using (SqlConnection conn = DbHelper.GetConnection())
+                    {
+                        conn.Open();
+                        string updateSql = @"UPDATE Tasks
+                                             SET Title = @Title,
+                                                 Description = @Desc,
+                                                 Status = @Status,
+                                                 Priority = @Priority,
+                                                 Deadline = @Deadline,
+                                                 AssignedTo = @AssignedTo
+                                             WHERE TaskID = @TID";
+
+                        using (SqlCommand cmd = new SqlCommand(updateSql, conn))
+                        {
+                            cmd.Parameters.AddWithValue("@Title", newTitle);
+                            cmd.Parameters.AddWithValue("@Desc", string.IsNullOrEmpty(newDesc) ? (object)DBNull.Value : newDesc);
+                            cmd.Parameters.AddWithValue("@Status", newStatus);
+                            cmd.Parameters.AddWithValue("@Priority", newPriority);
+                            cmd.Parameters.AddWithValue("@Deadline", newDeadline);
+                            cmd.Parameters.AddWithValue("@AssignedTo", newAssigneeId);
+                            cmd.Parameters.AddWithValue("@TID", selected.TaskID);
+                            cmd.ExecuteNonQuery();
+                        }
+
+                        if (newAssigneeId != DbHelper.CurrentUserID)
+                        {
+                            string senderName = string.IsNullOrWhiteSpace(DbHelper.CurrentFullName) ? "Project Lead" : DbHelper.CurrentFullName;
+                            string notifTitle = (newAssigneeId != selected.AssignedTo)
+                                ? $"{senderName} assigned a task to you"
+                                : $"{senderName} updated your task";
+
+                            using (SqlCommand nCmd = new SqlCommand(@"
+                                INSERT INTO Notifications (UserID, Title, Details, Category, IsRead, CreatedAt)
+                                VALUES (@UID, @Title, @Details, 'Task', 0, GETDATE())", conn))
+                            {
+                                nCmd.Parameters.AddWithValue("@UID", newAssigneeId);
+                                nCmd.Parameters.AddWithValue("@Title", notifTitle);
+                                nCmd.Parameters.AddWithValue("@Details", $"\"{newTitle}\" in {projName} ({newStatus})");
+                                nCmd.ExecuteNonQuery();
+                            }
+                        }
+                    }
+
+                    MessageBox.Show("Task updated successfully!", "Saved", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    LoadMemberTasks();
+                }
+                catch (SqlException ex)
+                {
+                    MessageBox.Show("Error updating task: " + ex.Message, "Database Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                }
+            }
+
+            private void BtnDeleteTask_Click(object sender, EventArgs e)
+            {
+                if (!(lstTasks.SelectedItem is TaskRecord selected)) return;
+
+                if (MessageBox.Show($"Delete task \"{selected.Title}\"?", "Confirm Delete", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes)
+                    return;
+
+                try
+                {
+                    using (SqlConnection conn = DbHelper.GetConnection())
+                    {
+                        conn.Open();
+                        using (SqlCommand cmd = new SqlCommand("DELETE FROM Tasks WHERE TaskID = @TID", conn))
+                        {
+                            cmd.Parameters.AddWithValue("@TID", selected.TaskID);
+                            cmd.ExecuteNonQuery();
+                        }
+                    }
+
+                    LoadMemberTasks();
+                }
+                catch (SqlException ex)
+                {
+                    MessageBox.Show("Error deleting task: " + ex.Message, "Database Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                }
+            }
+
+            private class ComboItem
+            {
+                public int Id { get; }
+                public string Name { get; }
+                public ComboItem(int id, string name) { Id = id; Name = name; }
+                public override string ToString() => Name;
+            }
+        }
     }
 }

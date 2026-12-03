@@ -1,320 +1,560 @@
-﻿using System;
+﻿using Microsoft.Data.SqlClient;
+using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Data;
 using System.Drawing;
 using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 using System.Windows.Forms;
 
 namespace Task_Mangement
 {
     public partial class WorkFlow : Form
     {
+        private bool hasRoleColumn = true;
+        private bool isLoadingFilters = false;
+        private readonly HashSet<int> managedProjectIds = new HashSet<int>();
+
+        private class FilterOption
+        {
+            public string Mode { get; set; } // "ALL", "PERSONAL", "PROJECT"
+            public int ProjectID { get; set; }
+            public string DisplayName { get; set; }
+            public bool IsManager { get; set; }
+            public override string ToString() => DisplayName;
+        }
+
+        private class BoardTaskItem
+        {
+            public int TaskID { get; set; }
+            public string Title { get; set; }
+            public string Status { get; set; }
+            public string Priority { get; set; }
+            public DateTime Deadline { get; set; }
+            public int? ProjectID { get; set; }
+            public string ProjectName { get; set; }
+            public int AssignedTo { get; set; }
+            public string AssigneeName { get; set; }
+        }
+
         public WorkFlow()
         {
             InitializeComponent();
+            SetupBoardUI();
+            plnWorkFlow.Resize += (s, e) => LayoutBoardColumns();
+            LoadFilterProjects();
+            LoadBoardTasks();
         }
 
-        private void pnlMain_Paint(object sender, PaintEventArgs e)
+        private void SetupBoardUI()
         {
+            // تعديل نص الفلتر وتنسيق الـ ComboBox
+            lblProjectFilter.Text = "View";
+            cmbProject.DropDownStyle = ComboBoxStyle.DropDownList;
+            cmbProject.SelectedIndexChanged += (s, e) =>
+            {
+                if (!isLoadingFilters)
+                    LoadBoardTasks();
+            };
 
+            // مسح الكروت الوهمية بتاعة الـ Designer
+            flpTodo.Controls.Clear();
+            flpProgress.Controls.Clear();
+            flpDone.Controls.Clear();
+
+            // تفعيل السحب والإفلات (Drag & Drop) على الأعمدة التلاتة
+            SetupDropTarget(pnlColTodo, flpTodo, "To Do");
+            SetupDropTarget(pnlColProgress, flpProgress, "In Progress");
+            SetupDropTarget(pnlColDone, flpDone, "Done");
+
+            LayoutBoardColumns();
         }
 
-        private void lblPageTitle_Click(object sender, EventArgs e)
+        private void LayoutBoardColumns()
         {
+            int margin = 22;
+            int gap = 18;
+            int totalW = plnWorkFlow.ClientSize.Width;
+            int totalH = plnWorkFlow.ClientSize.Height;
+            if (totalW <= 500 || totalH <= 300) return;
 
+            // ضبط مكان الفلتر في الهيدر على اليمين
+            cmbProject.Left = totalW - cmbProject.Width - margin;
+            lblProjectFilter.Left = cmbProject.Left - lblProjectFilter.Width - 10;
+
+            // توزيع الأعمدة الـ 3 بالتساوي على عرض الشاشة
+            int colWidth = (totalW - (margin * 2) - (gap * 2)) / 3;
+            int colTop = 107;
+            int colHeight = totalH - colTop - 22;
+
+            Panel[] cols = { pnlColTodo, pnlColProgress, pnlColDone };
+            FlowLayoutPanel[] flps = { flpTodo, flpProgress, flpDone };
+            Label[] counts = { lblTodoCount, lblProgCount, lblDoneCount };
+
+            for (int i = 0; i < 3; i++)
+            {
+                cols[i].Location = new Point(margin + i * (colWidth + gap), colTop);
+                cols[i].Size = new Size(colWidth, colHeight);
+
+                counts[i].Left = colWidth - counts[i].Width - 16;
+                counts[i].Top = 16;
+
+                flps[i].Location = new Point(14, 58);
+                flps[i].Size = new Size(colWidth - 28, colHeight - 72);
+
+                int cardW = flps[i].ClientSize.Width - 18;
+                foreach (Control c in flps[i].Controls)
+                {
+                    if (c is Panel card)
+                    {
+                        card.Width = Math.Max(220, cardW);
+                        LayoutCardControls(card);
+                    }
+                }
+            }
         }
 
-        private void lblUnreadCount_Click(object sender, EventArgs e)
+        private void LoadFilterProjects()
         {
+            isLoadingFilters = true;
+            cmbProject.Items.Clear();
+            managedProjectIds.Clear();
 
+            cmbProject.Items.Add(new FilterOption
+            {
+                Mode = "ALL",
+                ProjectID = 0,
+                DisplayName = "All Tasks"
+            });
+
+            cmbProject.Items.Add(new FilterOption
+            {
+                Mode = "PERSONAL",
+                ProjectID = 0,
+                DisplayName = "Personal Tasks"
+            });
+
+            try
+            {
+                using (SqlConnection conn = DbHelper.GetConnection())
+                {
+                    conn.Open();
+
+                    using (SqlCommand colCmd = new SqlCommand("SELECT COL_LENGTH('ProjectMembers', 'Role')", conn))
+                    {
+                        object colLen = colCmd.ExecuteScalar();
+                        hasRoleColumn = colLen != null && colLen != DBNull.Value;
+                    }
+
+                    string roleCheck = hasRoleColumn
+                        ? "CASE WHEN P.OwnerID = @UID OR LOWER(ISNULL(PM.Role, '')) = 'admin' THEN 1 ELSE 0 END"
+                        : "CASE WHEN P.OwnerID = @UID THEN 1 ELSE 0 END";
+
+                    string sql = $@"
+                        SELECT DISTINCT P.ProjectID, P.ProjectName, {roleCheck} AS IsManager
+                        FROM Projects P
+                        LEFT JOIN ProjectMembers PM ON P.ProjectID = PM.ProjectID AND PM.UserID = @UID
+                        WHERE P.OwnerID = @UID OR PM.UserID = @UID
+                        ORDER BY P.ProjectName ASC";
+
+                    using (SqlCommand cmd = new SqlCommand(sql, conn))
+                    {
+                        cmd.Parameters.AddWithValue("@UID", DbHelper.CurrentUserID);
+                        using (SqlDataReader r = cmd.ExecuteReader())
+                        {
+                            while (r.Read())
+                            {
+                                int pid = Convert.ToInt32(r["ProjectID"]);
+                                string pname = r["ProjectName"].ToString();
+                                bool isMgr = Convert.ToInt32(r["IsManager"]) == 1;
+
+                                if (isMgr)
+                                    managedProjectIds.Add(pid);
+
+                                cmbProject.Items.Add(new FilterOption
+                                {
+                                    Mode = "PROJECT",
+                                    ProjectID = pid,
+                                    DisplayName = pname,
+                                    IsManager = isMgr
+                                });
+                            }
+                        }
+                    }
+                }
+            }
+            catch (SqlException ex)
+            {
+                MessageBox.Show("Error loading projects filter: " + ex.Message, "Database Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+
+            cmbProject.SelectedIndex = 0;
+            isLoadingFilters = false;
         }
 
-        private void btnMarkAllRead_Click(object sender, EventArgs e)
+        public void LoadBoardTasks()
         {
+            FilterOption selected = cmbProject.SelectedItem as FilterOption ?? new FilterOption { Mode = "ALL", DisplayName = "All Tasks" };
+            UpdateHeaderSubtitle(selected);
 
+            var tasks = new List<BoardTaskItem>();
+
+            try
+            {
+                using (SqlConnection conn = DbHelper.GetConnection())
+                {
+                    conn.Open();
+
+                    string adminCondition = hasRoleColumn
+                        ? "(P.OwnerID = @UID OR EXISTS (SELECT 1 FROM ProjectMembers PM2 WHERE PM2.ProjectID = T.ProjectID AND PM2.UserID = @UID AND LOWER(ISNULL(PM2.Role, '')) = 'admin'))"
+                        : "(P.OwnerID = @UID)";
+
+                    string whereClause;
+                    if (selected.Mode == "PERSONAL")
+                    {
+                        whereClause = "T.ProjectID IS NULL AND T.AssignedTo = @UID";
+                    }
+                    else if (selected.Mode == "PROJECT")
+                    {
+                        whereClause = selected.IsManager
+                            ? "T.ProjectID = @PID"
+                            : "T.ProjectID = @PID AND T.AssignedTo = @UID";
+                    }
+                    else // ALL
+                    {
+                        whereClause = $@"
+                            (T.ProjectID IS NULL AND T.AssignedTo = @UID)
+                            OR (T.ProjectID IS NOT NULL AND T.AssignedTo = @UID)
+                            OR (T.ProjectID IS NOT NULL AND {adminCondition})";
+                    }
+
+                    string sql = $@"
+                        SELECT DISTINCT
+                            T.TaskID,
+                            T.Title,
+                            ISNULL(T.Status, 'To Do') AS Status,
+                            ISNULL(T.Priority, 'Medium') AS Priority,
+                            T.Deadline,
+                            T.ProjectID,
+                            ISNULL(P.ProjectName, 'Personal') AS ProjectName,
+                            T.AssignedTo,
+                            ISNULL(U.FullName, U.Username) AS AssigneeName
+                        FROM Tasks T
+                        LEFT JOIN Projects P ON T.ProjectID = P.ProjectID
+                        LEFT JOIN Users U ON T.AssignedTo = U.UserID
+                        WHERE {whereClause}
+                        ORDER BY T.Deadline ASC, T.TaskID DESC";
+
+                    using (SqlCommand cmd = new SqlCommand(sql, conn))
+                    {
+                        cmd.Parameters.AddWithValue("@UID", DbHelper.CurrentUserID);
+                        if (selected.Mode == "PROJECT")
+                            cmd.Parameters.AddWithValue("@PID", selected.ProjectID);
+
+                        using (SqlDataReader r = cmd.ExecuteReader())
+                        {
+                            while (r.Read())
+                            {
+                                tasks.Add(new BoardTaskItem
+                                {
+                                    TaskID = Convert.ToInt32(r["TaskID"]),
+                                    Title = r["Title"].ToString(),
+                                    Status = r["Status"].ToString(),
+                                    Priority = r["Priority"].ToString(),
+                                    Deadline = r["Deadline"] != DBNull.Value ? Convert.ToDateTime(r["Deadline"]) : DateTime.Today,
+                                    ProjectID = r["ProjectID"] != DBNull.Value ? (int?)Convert.ToInt32(r["ProjectID"]) : null,
+                                    ProjectName = r["ProjectName"].ToString(),
+                                    AssignedTo = r["AssignedTo"] != DBNull.Value ? Convert.ToInt32(r["AssignedTo"]) : DbHelper.CurrentUserID,
+                                    AssigneeName = r["AssigneeName"]?.ToString() ?? "?"
+                                });
+                            }
+                        }
+                    }
+                }
+            }
+            catch (SqlException ex)
+            {
+                MessageBox.Show("Error loading workflow tasks: " + ex.Message, "Database Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+
+            RenderBoardCards(tasks);
         }
 
-        private void btnClearAll_Click(object sender, EventArgs e)
+        private void UpdateHeaderSubtitle(FilterOption selected)
         {
-
+            if (selected.Mode == "PERSONAL")
+            {
+                lblPageSub.Text = "Personal Tasks · Drag a card to change its status";
+            }
+            else if (selected.Mode == "PROJECT")
+            {
+                string scopeLabel = selected.IsManager ? "Team View" : "My Tasks";
+                lblPageSub.Text = $"{selected.DisplayName} ({scopeLabel}) · Drag a card to change its status";
+            }
+            else
+            {
+                string scopeLabel = managedProjectIds.Count > 0 ? "All Tasks & Managed Projects" : "Personal & Project Tasks";
+                lblPageSub.Text = $"{scopeLabel} · Drag a card to change its status";
+            }
         }
 
-        private void flpFilters_Paint(object sender, PaintEventArgs e)
+        private void RenderBoardCards(List<BoardTaskItem> tasks)
         {
+            flpTodo.SuspendLayout();
+            flpProgress.SuspendLayout();
+            flpDone.SuspendLayout();
 
+            flpTodo.Controls.Clear();
+            flpProgress.Controls.Clear();
+            flpDone.Controls.Clear();
+
+            int todoCount = 0, progCount = 0, doneCount = 0;
+
+            foreach (var t in tasks)
+            {
+                string normStatus = t.Status.Trim().ToLower();
+                FlowLayoutPanel targetFlp;
+
+                if (normStatus == "done" || normStatus == "completed")
+                {
+                    targetFlp = flpDone;
+                    doneCount++;
+                }
+                else if (normStatus == "in progress" || normStatus == "inprogress")
+                {
+                    targetFlp = flpProgress;
+                    progCount++;
+                }
+                else
+                {
+                    targetFlp = flpTodo;
+                    todoCount++;
+                }
+
+                Panel card = CreateTaskCard(t, targetFlp.ClientSize.Width - 18);
+                targetFlp.Controls.Add(card);
+            }
+
+            lblTodoCount.Text = todoCount.ToString();
+            lblProgCount.Text = progCount.ToString();
+            lblDoneCount.Text = doneCount.ToString();
+
+            flpTodo.ResumeLayout();
+            flpProgress.ResumeLayout();
+            flpDone.ResumeLayout();
         }
 
-        private void btnFilterProjects_Click(object sender, EventArgs e)
+        private Panel CreateTaskCard(BoardTaskItem task, int width)
         {
+            int cardWidth = Math.Max(220, width);
+            bool isDone = task.Status.Equals("Done", StringComparison.OrdinalIgnoreCase);
+            bool isOverdue = !isDone && task.Deadline.Date < DateTime.Today;
+            bool isPersonal = !task.ProjectID.HasValue;
 
+            // تحديد ألوان الأولوية (نفس ألوان التصميم)
+            Color stripeColor, badgeBack, badgeFore;
+            string prio = task.Priority.Trim();
+
+            if (prio.Equals("Urgent", StringComparison.OrdinalIgnoreCase))
+            {
+                stripeColor = Color.FromArgb(239, 68, 68);
+                badgeBack = Color.FromArgb(254, 226, 226);
+                badgeFore = Color.FromArgb(185, 28, 28);
+            }
+            else if (prio.Equals("High", StringComparison.OrdinalIgnoreCase))
+            {
+                stripeColor = Color.FromArgb(249, 115, 22);
+                badgeBack = Color.FromArgb(255, 237, 213);
+                badgeFore = Color.FromArgb(194, 65, 12);
+            }
+            else if (prio.Equals("Low", StringComparison.OrdinalIgnoreCase))
+            {
+                stripeColor = Color.FromArgb(34, 197, 94);
+                badgeBack = Color.FromArgb(220, 252, 231);
+                badgeFore = Color.FromArgb(22, 101, 52);
+            }
+            else // Medium
+            {
+                prio = "Medium";
+                stripeColor = Color.FromArgb(245, 158, 11);
+                badgeBack = Color.FromArgb(254, 243, 199);
+                badgeFore = Color.FromArgb(180, 83, 9);
+            }
+
+            Panel card = new Panel
+            {
+                Tag = task,
+                BackColor = Color.White,
+                BorderStyle = BorderStyle.FixedSingle,
+                Size = new Size(cardWidth, 112),
+                Margin = new Padding(0, 0, 0, 14),
+                Cursor = Cursors.SizeAll
+            };
+
+            Panel stripe = new Panel
+            {
+                BackColor = stripeColor,
+                Dock = DockStyle.Left,
+                Width = 5
+            };
+
+            Label lblTitle = new Label
+            {
+                Name = "lblTitle",
+                Text = task.Title,
+                Font = new Font("Segoe UI Semibold", 9.8F, FontStyle.Bold),
+                ForeColor = Color.FromArgb(15, 23, 42),
+                Location = new Point(18, 14),
+                Size = new Size(cardWidth - 32, 24),
+                AutoEllipsis = true
+            };
+
+            Label lblBadge = new Label
+            {
+                Name = "lblBadge",
+                Text = prio,
+                AutoSize = true,
+                BackColor = badgeBack,
+                ForeColor = badgeFore,
+                Font = new Font("Segoe UI Semibold", 8F, FontStyle.Bold),
+                Location = new Point(18, 62),
+                Padding = new Padding(7, 2, 7, 2)
+            };
+
+            Label lblDue = new Label
+            {
+                Name = "lblDue",
+                Text = $"Due {task.Deadline:MMM d}",
+                AutoSize = true,
+                Font = new Font("Segoe UI", 8.5F, isOverdue ? FontStyle.Bold : FontStyle.Regular),
+                ForeColor = isOverdue ? Color.FromArgb(185, 28, 28) : Color.FromArgb(100, 116, 139),
+                Top = 64
+            };
+
+            Label lblAvatar = new Label
+            {
+                Name = "lblAvatar",
+                Text = isPersonal
+                    ? "Personal"
+                    : (!string.IsNullOrWhiteSpace(task.AssigneeName) ? task.AssigneeName.Substring(0, 1).ToUpper() : "?"),
+                Font = new Font("Segoe UI", isPersonal ? 7.8F : 8.5F, FontStyle.Bold),
+                BackColor = isPersonal ? Color.FromArgb(241, 245, 249) : Color.FromArgb(219, 234, 254),
+                ForeColor = isPersonal ? Color.FromArgb(71, 85, 105) : Color.FromArgb(30, 64, 175),
+                Size = new Size(isPersonal ? 62 : 34, 30),
+                Top = 58,
+                TextAlign = ContentAlignment.MiddleCenter
+            };
+
+            if (!isPersonal)
+            {
+                ToolTip tip = new ToolTip();
+                tip.SetToolTip(lblAvatar, $"{task.AssigneeName} · {task.ProjectName}");
+            }
+
+            card.Controls.Add(lblAvatar);
+            card.Controls.Add(lblDue);
+            card.Controls.Add(lblBadge);
+            card.Controls.Add(lblTitle);
+            card.Controls.Add(stripe);
+
+            LayoutCardControls(card);
+
+            // تفعيل السحب (Drag) عند الضغط بالماوس على الكارت أو أي عنصر جواه
+            MouseEventHandler startDrag = (s, e) =>
+            {
+                if (e.Button == MouseButtons.Left)
+                {
+                    card.DoDragDrop(task, DragDropEffects.Move);
+                }
+            };
+
+            card.MouseDown += startDrag;
+            lblTitle.MouseDown += startDrag;
+            lblBadge.MouseDown += startDrag;
+            lblDue.MouseDown += startDrag;
+            lblAvatar.MouseDown += startDrag;
+
+            return card;
         }
 
-        private void btnFilterDeadlines_Click(object sender, EventArgs e)
+        private void LayoutCardControls(Panel card)
         {
+            int w = card.Width;
+            Control title = card.Controls["lblTitle"];
+            Control badge = card.Controls["lblBadge"];
+            Control due = card.Controls["lblDue"];
+            Control avatar = card.Controls["lblAvatar"];
 
+            if (title != null) title.Width = w - 32;
+            if (badge != null && due != null) due.Left = badge.Right + 10;
+            if (avatar != null) avatar.Left = w - avatar.Width - 14;
         }
 
-        private void btnFilterCompleted_Click(object sender, EventArgs e)
+        private void SetupDropTarget(Panel colPanel, FlowLayoutPanel flp, string targetStatus)
         {
+            colPanel.AllowDrop = true;
+            flp.AllowDrop = true;
 
+            DragEventHandler onDragEnter = (s, e) =>
+            {
+                if (e.Data.GetDataPresent(typeof(BoardTaskItem)))
+                    e.Effect = DragDropEffects.Move;
+                else
+                    e.Effect = DragDropEffects.None;
+            };
+
+            DragEventHandler onDragDrop = (s, e) =>
+            {
+                if (e.Data.GetData(typeof(BoardTaskItem)) is BoardTaskItem droppedTask)
+                {
+                    if (!droppedTask.Status.Equals(targetStatus, StringComparison.OrdinalIgnoreCase))
+                    {
+                        UpdateTaskStatusInDb(droppedTask, targetStatus);
+                        LoadBoardTasks();
+                    }
+                }
+            };
+
+            colPanel.DragEnter += onDragEnter;
+            colPanel.DragDrop += onDragDrop;
+            flp.DragEnter += onDragEnter;
+            flp.DragDrop += onDragDrop;
         }
 
-        private void btnFilterAssigned_Click(object sender, EventArgs e)
+        private void UpdateTaskStatusInDb(BoardTaskItem task, string newStatus)
         {
-
-        }
-
-        private void btnFilterUnread_Click(object sender, EventArgs e)
-        {
-
-        }
-
-        private void btnFilterAll_Click(object sender, EventArgs e)
-        {
-
-        }
-
-        private void flpNotifications_Paint(object sender, PaintEventArgs e)
-        {
-
-        }
-
-        private void card6_Paint(object sender, PaintEventArgs e)
-        {
-
-        }
-
-        private void c6Dismiss_LinkClicked(object sender, LinkLabelLinkClickedEventArgs e)
-        {
-
-        }
-
-        private void c6Time_Click(object sender, EventArgs e)
-        {
-
-        }
-
-        private void c6Badge_Click(object sender, EventArgs e)
-        {
-
-        }
-
-        private void c6Desc_Click(object sender, EventArgs e)
-        {
-
-        }
-
-        private void c6Title_Click(object sender, EventArgs e)
-        {
-
-        }
-
-        private void c6Icon_Click(object sender, EventArgs e)
-        {
-
-        }
-
-        private void card5_Paint(object sender, PaintEventArgs e)
-        {
-
-        }
-
-        private void c5Dismiss_LinkClicked(object sender, LinkLabelLinkClickedEventArgs e)
-        {
-
-        }
-
-        private void c5Time_Click(object sender, EventArgs e)
-        {
-
-        }
-
-        private void c5Badge_Click(object sender, EventArgs e)
-        {
-
-        }
-
-        private void c5Desc_Click(object sender, EventArgs e)
-        {
-
-        }
-
-        private void c5Title_Click(object sender, EventArgs e)
-        {
-
-        }
-
-        private void c5Icon_Click(object sender, EventArgs e)
-        {
-
-        }
-
-        private void card4_Paint(object sender, PaintEventArgs e)
-        {
-
-        }
-
-        private void c4Dismiss_LinkClicked(object sender, LinkLabelLinkClickedEventArgs e)
-        {
-
-        }
-
-        private void c4Time_Click(object sender, EventArgs e)
-        {
-
-        }
-
-        private void c4Badge_Click(object sender, EventArgs e)
-        {
-
-        }
-
-        private void c4Desc_Click(object sender, EventArgs e)
-        {
-
-        }
-
-        private void c4Title_Click(object sender, EventArgs e)
-        {
-
-        }
-
-        private void c4Icon_Click(object sender, EventArgs e)
-        {
-
-        }
-
-        private void card3_Paint(object sender, PaintEventArgs e)
-        {
-
-        }
-
-        private void c3Dismiss_LinkClicked(object sender, LinkLabelLinkClickedEventArgs e)
-        {
-
-        }
-
-        private void c3MarkRead_LinkClicked(object sender, LinkLabelLinkClickedEventArgs e)
-        {
-
-        }
-
-        private void c3Time_Click(object sender, EventArgs e)
-        {
-
-        }
-
-        private void c3Badge_Click(object sender, EventArgs e)
-        {
-
-        }
-
-        private void c3Desc_Click(object sender, EventArgs e)
-        {
-
-        }
-
-        private void c3Title_Click(object sender, EventArgs e)
-        {
-
-        }
-
-        private void c3Icon_Click(object sender, EventArgs e)
-        {
-
-        }
-
-        private void c3Dot_Click(object sender, EventArgs e)
-        {
-
-        }
-
-        private void card2_Paint(object sender, PaintEventArgs e)
-        {
-
-        }
-
-        private void c2Dismiss_LinkClicked(object sender, LinkLabelLinkClickedEventArgs e)
-        {
-
-        }
-
-        private void c2MarkRead_LinkClicked(object sender, LinkLabelLinkClickedEventArgs e)
-        {
-
-        }
-
-        private void c2Time_Click(object sender, EventArgs e)
-        {
-
-        }
-
-        private void c2Badge_Click(object sender, EventArgs e)
-        {
-
-        }
-
-        private void c2Desc_Click(object sender, EventArgs e)
-        {
-
-        }
-
-        private void c2Title_Click(object sender, EventArgs e)
-        {
-
-        }
-
-        private void c2Icon_Click(object sender, EventArgs e)
-        {
-
-        }
-
-        private void c2Dot_Click(object sender, EventArgs e)
-        {
-
-        }
-
-        private void c1Dismiss_LinkClicked(object sender, LinkLabelLinkClickedEventArgs e)
-        {
-
-        }
-
-        private void c1MarkRead_LinkClicked(object sender, LinkLabelLinkClickedEventArgs e)
-        {
-
-        }
-
-        private void c1Time_Click(object sender, EventArgs e)
-        {
-
-        }
-
-        private void c1Badge_Click(object sender, EventArgs e)
-        {
-
-        }
-
-        private void c1Desc_Click(object sender, EventArgs e)
-        {
-
-        }
-
-        private void c1Title_Click(object sender, EventArgs e)
-        {
-
-        }
-
-        private void c1Icon_Click(object sender, EventArgs e)
-        {
-
-        }
-
-        private void c1Dot_Click(object sender, EventArgs e)
-        {
-
+            try
+            {
+                using (SqlConnection conn = DbHelper.GetConnection())
+                {
+                    conn.Open();
+                    using (SqlCommand cmd = new SqlCommand("UPDATE Tasks SET Status = @Status WHERE TaskID = @TID", conn))
+                    {
+                        cmd.Parameters.AddWithValue("@Status", newStatus);
+                        cmd.Parameters.AddWithValue("@TID", task.TaskID);
+                        cmd.ExecuteNonQuery();
+                    }
+
+                    // إشعار العضو لو الـ Admin نقل مهمة تخصه
+                    if (task.AssignedTo != DbHelper.CurrentUserID)
+                    {
+                        string moverName = string.IsNullOrWhiteSpace(DbHelper.CurrentFullName) ? "Project Lead" : DbHelper.CurrentFullName;
+                        using (SqlCommand nCmd = new SqlCommand(@"
+                            INSERT INTO Notifications (UserID, Title, Details, Category, IsRead, CreatedAt)
+                            VALUES (@UID, @Title, @Details, 'Task', 0, GETDATE())", conn))
+                        {
+                            nCmd.Parameters.AddWithValue("@UID", task.AssignedTo);
+                            nCmd.Parameters.AddWithValue("@Title", $"{moverName} moved your task to {newStatus}");
+                            nCmd.Parameters.AddWithValue("@Details", $"\"{task.Title}\" in {task.ProjectName}");
+                            nCmd.ExecuteNonQuery();
+                        }
+                    }
+                }
+            }
+            catch (SqlException ex)
+            {
+                MessageBox.Show("Error updating task status: " + ex.Message, "Database Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
         }
 
         private void btnNavDashboard_Click(object sender, EventArgs e)
@@ -355,17 +595,14 @@ namespace Task_Mangement
                 Control mainNotifPanel = mainNotifSearch[0];
                 mainNotifPanel.Dock = DockStyle.Fill;
                 plnWorkFlow.Controls.Add(mainNotifPanel);
-
                 mainNotifPanel.BringToFront();
             }
-
 
             if (sideNotifSearch.Length > 0)
             {
                 Control sideNotifPanel = sideNotifSearch[0];
                 sideNotifPanel.Dock = DockStyle.Fill;
                 pnlSBWorkFlow.Controls.Add(sideNotifPanel);
-
                 sideNotifPanel.BringToFront();
             }
         }
@@ -377,10 +614,8 @@ namespace Task_Mangement
 
             Project projects = new Project();
 
-
             Control mainProjectPanel = projects.Controls["plnProject"];
             Control sidebarProjectPanel = projects.Controls["pnlSBProject"];
-
 
             if (mainProjectPanel != null)
             {
@@ -388,32 +623,11 @@ namespace Task_Mangement
                 plnWorkFlow.Controls.Add(mainProjectPanel);
             }
 
-
             if (sidebarProjectPanel != null)
             {
                 sidebarProjectPanel.Dock = DockStyle.Fill;
                 pnlSBWorkFlow.Controls.Add(sidebarProjectPanel);
             }
-        }
-
-        private void lblProjectFilter_Click(object sender, EventArgs e)
-        {
-
-        }
-
-        private void c4Title_Click_1(object sender, EventArgs e)
-        {
-
-        }
-
-        private void lblTodoCount_Click(object sender, EventArgs e)
-        {
-
-        }
-
-        private void lblPageTitle_Click_1(object sender, EventArgs e)
-        {
-
         }
 
         private void btnProfile_Click(object sender, EventArgs e)
@@ -426,20 +640,31 @@ namespace Task_Mangement
             Control mainProfilePanel = profileForm.Controls["plnProfile"];
             Control sidebarProfilePanel = profileForm.Controls["ProfileBar"];
 
-
             if (mainProfilePanel != null)
             {
                 mainProfilePanel.Dock = DockStyle.Fill;
                 plnWorkFlow.Controls.Add(mainProfilePanel);
             }
 
-
             if (sidebarProfilePanel != null)
             {
                 sidebarProfilePanel.Dock = DockStyle.Fill;
                 pnlSBWorkFlow.Controls.Add(sidebarProfilePanel);
             }
-
         }
+
+        private void WorkFlow_Load(object sender, EventArgs e)
+        {
+            if (!this.TopLevel)
+            {
+                plnWorkFlow.Dock = DockStyle.Fill;
+            }
+            LayoutBoardColumns();
+        }
+
+        private void lblProjectFilter_Click(object sender, EventArgs e) { }
+        private void c4Title_Click_1(object sender, EventArgs e) { }
+        private void lblTodoCount_Click(object sender, EventArgs e) { }
+        private void lblPageTitle_Click_1(object sender, EventArgs e) { }
     }
 }

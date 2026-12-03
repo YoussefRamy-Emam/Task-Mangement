@@ -242,12 +242,31 @@ namespace Task_Mangement
             {
                 using (SqlConnection conn = DbHelper.GetConnection())
                 {
-                    string query = @"SELECT T.TaskID, T.Title, ISNULL(P.ProjectName, 'None(Personal)') AS ProjectName,
-                                            T.Priority, T.Status, ISNULL(U.FullName, 'Unassigned') AS AssignedName, T.Deadline
-                                     FROM Tasks T
-                                     LEFT JOIN Projects P ON T.ProjectID = P.ProjectID
-                                     LEFT JOIN Users U ON T.AssignedTo = U.UserID
-                                     WHERE T.AssignedTo = @UserID";
+                    conn.Open();
+
+                    // التحقق من وجود عمود Role في جدول ProjectMembers
+                    bool hasRoleCol = false;
+                    using (SqlCommand colCmd = new SqlCommand("SELECT COL_LENGTH('ProjectMembers', 'Role')", conn))
+                    {
+                        object colLen = colCmd.ExecuteScalar();
+                        hasRoleCol = colLen != null && colLen != DBNull.Value;
+                    }
+
+                    string adminCheckExpr = hasRoleCol
+                        ? @"CASE WHEN T.ProjectID IS NULL 
+                                 OR P.OwnerID = @UserID 
+                                 OR EXISTS (SELECT 1 FROM ProjectMembers PM WHERE PM.ProjectID = T.ProjectID AND PM.UserID = @UserID AND LOWER(ISNULL(PM.Role, '')) = 'admin')
+                            THEN 1 ELSE 0 END"
+                        : @"CASE WHEN T.ProjectID IS NULL OR P.OwnerID = @UserID THEN 1 ELSE 0 END";
+
+                    string query = $@"SELECT T.TaskID, T.Title, T.ProjectID, P.OwnerID,
+                                             ({adminCheckExpr}) AS CanManage,
+                                             ISNULL(P.ProjectName, 'None(Personal)') AS ProjectName,
+                                             T.Priority, T.Status, ISNULL(U.FullName, 'Unassigned') AS AssignedName, T.Deadline
+                                      FROM Tasks T
+                                      LEFT JOIN Projects P ON T.ProjectID = P.ProjectID
+                                      LEFT JOIN Users U ON T.AssignedTo = U.UserID
+                                      WHERE T.AssignedTo = @UserID";
 
                     string search = textBoxSearch.Text.Trim();
                     if (!string.IsNullOrEmpty(search) && search != "Search by title")
@@ -292,13 +311,14 @@ namespace Task_Mangement
                         if (cmbProject.SelectedItem != null && cmbProject.SelectedItem.ToString() != "All" && cmbProject.SelectedItem.ToString() != "None(Personal)")
                             cmd.Parameters.AddWithValue("@ProjectName", cmbProject.SelectedItem.ToString());
 
-                        conn.Open();
                         using (SqlDataReader r = cmd.ExecuteReader())
                         {
                             int rowIndex = 0;
                             while (r.Read())
                             {
                                 int taskId = Convert.ToInt32(r["TaskID"]);
+                                int? projectId = r["ProjectID"] != DBNull.Value ? (int?)Convert.ToInt32(r["ProjectID"]) : null;
+                                bool canManage = Convert.ToInt32(r["CanManage"]) == 1;
                                 string title = r["Title"].ToString();
                                 string project = r["ProjectName"].ToString();
                                 string priority = r["Priority"].ToString();
@@ -308,7 +328,7 @@ namespace Task_Mangement
                                     ? Convert.ToDateTime(r["Deadline"]).ToString("MMM dd")
                                     : "No date";
 
-                                AddTaskRow(rowIndex, taskId, title, project, priority, status, assigned, dueDate);
+                                AddTaskRow(rowIndex, taskId, projectId, canManage, title, project, priority, status, assigned, dueDate);
                                 rowIndex++;
                             }
                         }
@@ -325,7 +345,7 @@ namespace Task_Mangement
             }
         }
 
-        private void AddTaskRow(int row, int taskId, string title, string project, string priority, string status, string assigned, string dueDate)
+        private void AddTaskRow(int row, int taskId, int? projectId, bool isAdminOrOwner, string title, string project, string priority, string status, string assigned, string dueDate)
         {
             tableLayoutPanel3.RowCount = row + 1;
             tableLayoutPanel3.RowStyles.Add(new RowStyle(SizeType.Absolute, 46F));
@@ -347,53 +367,76 @@ namespace Task_Mangement
                 Margin = new Padding(0)
             };
 
-            if (!status.Equals("Done", StringComparison.OrdinalIgnoreCase))
+            // 1. زرار التقدم في الحالة: To Do -> In Progress -> Done
+            if (status.Equals("To Do", StringComparison.OrdinalIgnoreCase))
+            {
+                Button btnInProgress = new Button
+                {
+                    Text = "In Progress",
+                    Size = new Size(74, 26),
+                    BackColor = Color.FromArgb(219, 234, 254),
+                    ForeColor = Color.FromArgb(30, 64, 175),
+                    FlatStyle = FlatStyle.Flat,
+                    Font = new Font("Segoe UI", 7.8F, FontStyle.Bold),
+                    Margin = new Padding(0, 0, 4, 0),
+                    Cursor = Cursors.Hand
+                };
+                btnInProgress.FlatAppearance.BorderColor = Color.FromArgb(147, 197, 253);
+                btnInProgress.Click += (s, e) => AdvanceTaskStatus(taskId, title, "In Progress");
+                actionPanel.Controls.Add(btnInProgress);
+            }
+            else if (status.Equals("In Progress", StringComparison.OrdinalIgnoreCase))
             {
                 Button btnRowDone = new Button
                 {
                     Text = "✓ Done",
-                    Size = new Size(56, 26),
+                    Size = new Size(62, 26),
                     BackColor = Color.FromArgb(220, 252, 231),
                     ForeColor = Color.FromArgb(22, 101, 52),
                     FlatStyle = FlatStyle.Flat,
                     Font = new Font("Segoe UI", 8F, FontStyle.Bold),
                     Margin = new Padding(0, 0, 4, 0),
-                    Cursor = Cursors.Hand,
-                    Tag = taskId
+                    Cursor = Cursors.Hand
                 };
                 btnRowDone.FlatAppearance.BorderColor = Color.FromArgb(134, 239, 172);
-                btnRowDone.Click += (s, e) => CompleteTask(taskId, title);
+                btnRowDone.Click += (s, e) => AdvanceTaskStatus(taskId, title, "Done");
                 actionPanel.Controls.Add(btnRowDone);
             }
+
+            // 2. زرار Edit (مسموح للمهام الشخصية، وللمشاريع للأدمن/الـ Owner فقط)
+            bool isProjectTask = projectId.HasValue;
 
             Button btnRowEdit = new Button
             {
                 Text = "Edit",
                 Size = new Size(44, 26),
-                BackColor = Color.White,
+                BackColor = isAdminOrOwner ? Color.White : Color.FromArgb(241, 245, 249),
+                ForeColor = isAdminOrOwner ? Color.Black : Color.Gray,
                 Font = new Font("Segoe UI", 8.2F),
                 Margin = new Padding(0, 0, 4, 0),
-                Tag = taskId
+                Cursor = isAdminOrOwner ? Cursors.Hand : Cursors.No
             };
-            btnRowEdit.Click += (s, e) => EditTask(taskId);
+            btnRowEdit.Click += (s, e) => EditTask(taskId, isProjectTask, isAdminOrOwner);
 
+            // 3. زرار Delete (مسموح للمهام الشخصية، وللمشاريع للأدمن/الـ Owner فقط)
             Button btnRowDelete = new Button
             {
                 Text = "Delete",
                 Size = new Size(52, 26),
-                BackColor = Color.White,
+                BackColor = isAdminOrOwner ? Color.White : Color.FromArgb(241, 245, 249),
+                ForeColor = isAdminOrOwner ? Color.Black : Color.Gray,
                 Font = new Font("Segoe UI", 8.2F),
                 Margin = new Padding(0),
-                Tag = taskId
+                Cursor = isAdminOrOwner ? Cursors.Hand : Cursors.No
             };
-            btnRowDelete.Click += (s, e) => DeleteTask(taskId, title);
+            btnRowDelete.Click += (s, e) => DeleteTask(taskId, title, isProjectTask, isAdminOrOwner);
 
             actionPanel.Controls.Add(btnRowEdit);
             actionPanel.Controls.Add(btnRowDelete);
             tableLayoutPanel3.Controls.Add(actionPanel, 6, row);
         }
 
-        private void CompleteTask(int taskId, string title)
+        private void AdvanceTaskStatus(int taskId, string title, string newStatus)
         {
             try
             {
@@ -401,45 +444,46 @@ namespace Task_Mangement
                 {
                     conn.Open();
 
-                    string updateQuery = "UPDATE Tasks SET Status = 'Done' WHERE TaskID = @TaskID";
+                    string updateQuery = "UPDATE Tasks SET Status = @Status WHERE TaskID = @TaskID";
                     using (SqlCommand cmd = new SqlCommand(updateQuery, conn))
                     {
+                        cmd.Parameters.AddWithValue("@Status", newStatus);
                         cmd.Parameters.AddWithValue("@TaskID", taskId);
                         cmd.ExecuteNonQuery();
                     }
 
-                    int? projectId = null;
-                    string getProjQuery = "SELECT ProjectID FROM Tasks WHERE TaskID = @TaskID";
-                    using (SqlCommand projCmd = new SqlCommand(getProjQuery, conn))
+                    // إرسال إشعار لأعضاء المشروع عند إتمام المهمة (Done)
+                    if (newStatus.Equals("Done", StringComparison.OrdinalIgnoreCase))
                     {
-                        projCmd.Parameters.AddWithValue("@TaskID", taskId);
-                        object res = projCmd.ExecuteScalar();
-                        if (res != null && res != DBNull.Value)
-                            projectId = Convert.ToInt32(res);
-                    }
-
-                    if (projectId.HasValue)
-                    {
-                        string senderName = string.IsNullOrWhiteSpace(DbHelper.CurrentFullName) ? "A team member" : DbHelper.CurrentFullName;
-                        string notifTitle = $"{senderName} completed a task";
-                        string notifDetails = $"\"{title}\" is now Done";
-
-                        string notifyMembersQuery = @"INSERT INTO Notifications (UserID, Title, Details, Category, IsRead, CreatedAt)
-                                                      SELECT DISTINCT MemberID, @Title, @Details, 'Completed', 0, GETDATE()
-                                                      FROM (
-                                                          SELECT OwnerID AS MemberID FROM Projects WHERE ProjectID = @ProjectID
-                                                          UNION
-                                                          SELECT UserID AS MemberID FROM ProjectMembers WHERE ProjectID = @ProjectID
-                                                      ) AllMembers
-                                                      WHERE MemberID <> @CurrentUserID";
-
-                        using (SqlCommand notifCmd = new SqlCommand(notifyMembersQuery, conn))
+                        int? projectId = null;
+                        using (SqlCommand projCmd = new SqlCommand("SELECT ProjectID FROM Tasks WHERE TaskID = @TaskID", conn))
                         {
-                            notifCmd.Parameters.AddWithValue("@Title", notifTitle);
-                            notifCmd.Parameters.AddWithValue("@Details", notifDetails);
-                            notifCmd.Parameters.AddWithValue("@ProjectID", projectId.Value);
-                            notifCmd.Parameters.AddWithValue("@CurrentUserID", DbHelper.CurrentUserID);
-                            notifCmd.ExecuteNonQuery();
+                            projCmd.Parameters.AddWithValue("@TaskID", taskId);
+                            object res = projCmd.ExecuteScalar();
+                            if (res != null && res != DBNull.Value)
+                                projectId = Convert.ToInt32(res);
+                        }
+
+                        if (projectId.HasValue)
+                        {
+                            string senderName = string.IsNullOrWhiteSpace(DbHelper.CurrentFullName) ? "A team member" : DbHelper.CurrentFullName;
+                            string notifyMembersQuery = @"INSERT INTO Notifications (UserID, Title, Details, Category, IsRead, CreatedAt)
+                                                          SELECT DISTINCT MemberID, @Title, @Details, 'Completed', 0, GETDATE()
+                                                          FROM (
+                                                              SELECT OwnerID AS MemberID FROM Projects WHERE ProjectID = @ProjectID
+                                                              UNION
+                                                              SELECT UserID AS MemberID FROM ProjectMembers WHERE ProjectID = @ProjectID
+                                                          ) AllMembers
+                                                          WHERE MemberID <> @CurrentUserID";
+
+                            using (SqlCommand notifCmd = new SqlCommand(notifyMembersQuery, conn))
+                            {
+                                notifCmd.Parameters.AddWithValue("@Title", $"{senderName} completed a task");
+                                notifCmd.Parameters.AddWithValue("@Details", $"\"{title}\" is now Done");
+                                notifCmd.Parameters.AddWithValue("@ProjectID", projectId.Value);
+                                notifCmd.Parameters.AddWithValue("@CurrentUserID", DbHelper.CurrentUserID);
+                                notifCmd.ExecuteNonQuery();
+                            }
                         }
                     }
                 }
@@ -448,8 +492,30 @@ namespace Task_Mangement
             }
             catch (SqlException ex)
             {
-                MessageBox.Show("Error completing task: " + ex.Message, "Database Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                MessageBox.Show("Error updating task status: " + ex.Message, "Database Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
+        }
+
+        private void EditTask(int taskId, bool isProjectTask, bool isAdminOrOwner)
+        {
+            if (isProjectTask && !isAdminOrOwner)
+            {
+                MessageBox.Show("Only the project Admin/Owner can edit project tasks.", "Access Denied", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+
+            if (isProjectTask)
+            {
+                New_Project_Task editProjTask = new New_Project_Task(taskId);
+                editProjTask.ShowDialog();
+            }
+            else
+            {
+                NewTask editPersonalTask = new NewTask(taskId);
+                editPersonalTask.ShowDialog();
+            }
+
+            LoadDashboardData();
         }
 
         private Label CreateCellLabel(string text)
@@ -465,8 +531,14 @@ namespace Task_Mangement
             };
         }
 
-        private void DeleteTask(int taskId, string title)
+        private void DeleteTask(int taskId, string title, bool isProjectTask, bool isAdminOrOwner)
         {
+            if (isProjectTask && !isAdminOrOwner)
+            {
+                MessageBox.Show("Only the project Admin/Owner can delete project tasks.", "Access Denied", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+
             if (MessageBox.Show($"Delete task \"{title}\"?", "Confirm Delete", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes)
                 return;
 
@@ -488,11 +560,6 @@ namespace Task_Mangement
             {
                 MessageBox.Show("Error deleting task: " + ex.Message, "Database Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
-        }
-
-        private void EditTask(int taskId)
-        {
-            MessageBox.Show("Edit Task ID: " + taskId, "Edit Task", MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
 
         private void btnNewTask_Click(object sender, EventArgs e)

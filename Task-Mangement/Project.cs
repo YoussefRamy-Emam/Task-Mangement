@@ -74,6 +74,7 @@ namespace Task_Mangement
         {
             flpProjectsList.Controls.Clear();
             int firstProjectId = 0;
+            bool selectedStillExists = false;
 
             try
             {
@@ -84,6 +85,7 @@ namespace Task_Mangement
                             P.ProjectID,
                             P.ProjectName,
                             ISNULL(P.Description, '') AS Description,
+                            P.OwnerID,
                             U.Username AS OwnerUsername,
                             (SELECT COUNT(*) FROM Tasks T WHERE T.ProjectID = P.ProjectID) AS TotalTasks,
                             (SELECT COUNT(*) FROM Tasks T WHERE T.ProjectID = P.ProjectID AND LOWER(T.Status) = 'done') AS DoneTasks,
@@ -111,6 +113,7 @@ namespace Task_Mangement
                                 int projId = Convert.ToInt32(r["ProjectID"]);
                                 string name = r["ProjectName"].ToString();
                                 string desc = r["Description"].ToString();
+                                int ownerId = Convert.ToInt32(r["OwnerID"]);
                                 string owner = r["OwnerUsername"].ToString();
                                 int totalTasks = Convert.ToInt32(r["TotalTasks"]);
                                 int doneTasks = Convert.ToInt32(r["DoneTasks"]);
@@ -120,8 +123,9 @@ namespace Task_Mangement
                                     : null;
 
                                 if (firstProjectId == 0) firstProjectId = projId;
+                                if (projId == selectedProjectId) selectedStillExists = true;
 
-                                Panel card = CreateProjectCard(projId, name, desc, owner, totalTasks, doneTasks, membersCount, nextDeadline);
+                                Panel card = CreateProjectCard(projId, name, desc, ownerId, owner, totalTasks, doneTasks, membersCount, nextDeadline);
                                 flpProjectsList.Controls.Add(card);
                             }
                         }
@@ -135,6 +139,7 @@ namespace Task_Mangement
 
             if (flpProjectsList.Controls.Count == 0)
             {
+                selectedProjectId = 0;
                 Label emptyLbl = new Label
                 {
                     Text = "No projects yet. Click \"+ New Project\" to create one.",
@@ -148,15 +153,16 @@ namespace Task_Mangement
             }
             else
             {
-                int targetId = (selectedProjectId != 0) ? selectedProjectId : firstProjectId;
+                int targetId = selectedStillExists ? selectedProjectId : firstProjectId;
                 SelectProject(targetId);
             }
         }
 
-        private Panel CreateProjectCard(int projId, string name, string desc, string owner, int totalTasks, int doneTasks, int membersCount, DateTime? nextDeadline)
+        private Panel CreateProjectCard(int projId, string name, string desc, int ownerId, string owner, int totalTasks, int doneTasks, int membersCount, DateTime? nextDeadline)
         {
             int percent = totalTasks > 0 ? (int)Math.Round((double)doneTasks / totalTasks * 100) : 0;
-            int cardWidth = Math.Max(460, flpProjectsList.Width - 22);
+            int cardWidth = Math.Max(480, flpProjectsList.Width - 22);
+            bool isOwner = (ownerId == DbHelper.CurrentUserID);
 
             Panel card = new Panel
             {
@@ -224,10 +230,10 @@ namespace Task_Mangement
             Label lblMeta = new Label
             {
                 Name = "lblMeta",
-                Text = $"{totalTasks} task   ·   {membersCount} member   ·   Next deadline: {deadlineStr}",
-                Font = new Font("Segoe UI Semibold", 9.5F, FontStyle.Bold),
+                Text = $"{totalTasks} task · {membersCount} member · Next deadline: {deadlineStr}",
+                Font = new Font("Segoe UI Semibold", 9.2F, FontStyle.Bold),
                 ForeColor = Color.FromArgb(71, 85, 105),
-                Location = new Point(16, 145),
+                Location = new Point(16, 147),
                 AutoSize = true
             };
 
@@ -235,12 +241,12 @@ namespace Task_Mangement
             {
                 Name = "btnCardEdit",
                 Text = "Edit",
-                Size = new Size(76, 38),
+                Size = new Size(68, 36),
                 Top = 138,
                 BackColor = Color.FromArgb(47, 111, 237),
                 ForeColor = Color.White,
                 FlatStyle = FlatStyle.Flat,
-                Font = new Font("Segoe UI", 9.8F, FontStyle.Bold),
+                Font = new Font("Segoe UI", 9.5F, FontStyle.Bold),
                 Cursor = Cursors.Hand
             };
             btnCardEdit.FlatAppearance.BorderSize = 0;
@@ -256,12 +262,12 @@ namespace Task_Mangement
             {
                 Name = "btnCardReport",
                 Text = "Report",
-                Size = new Size(84, 38),
+                Size = new Size(76, 36),
                 Top = 138,
                 BackColor = Color.FromArgb(47, 111, 237),
                 ForeColor = Color.White,
                 FlatStyle = FlatStyle.Flat,
-                Font = new Font("Segoe UI", 9.8F, FontStyle.Bold),
+                Font = new Font("Segoe UI", 9.5F, FontStyle.Bold),
                 Cursor = Cursors.Hand
             };
             btnCardReport.FlatAppearance.BorderSize = 0;
@@ -272,6 +278,22 @@ namespace Task_Mangement
                 reportProjectForm.ShowDialog();
             };
 
+            Button btnCardDelete = new Button
+            {
+                Name = "btnCardDelete",
+                Text = "Delete",
+                Size = new Size(74, 36),
+                Top = 138,
+                BackColor = Color.FromArgb(220, 38, 38),
+                ForeColor = Color.White,
+                FlatStyle = FlatStyle.Flat,
+                Font = new Font("Segoe UI", 9.5F, FontStyle.Bold),
+                Cursor = Cursors.Hand,
+                Visible = isOwner
+            };
+            btnCardDelete.FlatAppearance.BorderSize = 0;
+            btnCardDelete.Click += (s, e) => DeleteProjectWithAllTasks(projId, name);
+
             card.Controls.Add(lblName);
             card.Controls.Add(lblOwner);
             card.Controls.Add(lblDesc);
@@ -280,8 +302,8 @@ namespace Task_Mangement
             card.Controls.Add(lblMeta);
             card.Controls.Add(btnCardEdit);
             card.Controls.Add(btnCardReport);
+            card.Controls.Add(btnCardDelete);
 
-            // الضغط على الكارت أو أي Label جواه يحدد المشروع ويعرض فريقه
             EventHandler selectHandler = (s, e) => SelectProject(projId);
             card.Click += selectHandler;
             lblName.Click += selectHandler;
@@ -302,13 +324,91 @@ namespace Task_Mangement
             Control pct = card.Controls["lblPct"];
             Control btnEditCtrl = card.Controls["btnCardEdit"];
             Control btnRepCtrl = card.Controls["btnCardReport"];
+            Control btnDelCtrl = card.Controls["btnCardDelete"];
 
             if (owner != null) owner.Left = w - owner.Width - 16;
             if (desc != null) desc.Width = w - 32;
             if (pb != null) pb.Width = w - 95;
             if (pct != null) pct.Left = w - pct.Width - 16;
-            if (btnRepCtrl != null) btnRepCtrl.Left = w - btnRepCtrl.Width - 16;
-            if (btnEditCtrl != null && btnRepCtrl != null) btnEditCtrl.Left = btnRepCtrl.Left - btnEditCtrl.Width - 8;
+
+            int rightEdge = w - 16;
+            if (btnDelCtrl != null && btnDelCtrl.Visible)
+            {
+                btnDelCtrl.Left = rightEdge - btnDelCtrl.Width;
+                rightEdge = btnDelCtrl.Left - 6;
+            }
+            if (btnRepCtrl != null)
+            {
+                btnRepCtrl.Left = rightEdge - btnRepCtrl.Width;
+                rightEdge = btnRepCtrl.Left - 6;
+            }
+            if (btnEditCtrl != null)
+            {
+                btnEditCtrl.Left = rightEdge - btnEditCtrl.Width;
+            }
+        }
+
+        // حذف المشروع وكل المهام المرتبطة به من عند جميع الأعضاء
+        private void DeleteProjectWithAllTasks(int projId, string projName)
+        {
+            DialogResult confirm = MessageBox.Show(
+                $"Are you sure you want to delete project \"{projName}\"?\n\nThis will permanently delete ALL tasks assigned to all team members in this project.",
+                "Confirm Project Delete",
+                MessageBoxButtons.YesNo,
+                MessageBoxIcon.Warning);
+
+            if (confirm != DialogResult.Yes) return;
+
+            try
+            {
+                using (SqlConnection conn = DbHelper.GetConnection())
+                {
+                    conn.Open();
+                    using (SqlTransaction trans = conn.BeginTransaction())
+                    {
+                        try
+                        {
+                            // 1. حذف كل المهام المرتبطة بهذا المشروع من عند جميع المستخدمين
+                            using (SqlCommand delTasksCmd = new SqlCommand("DELETE FROM Tasks WHERE ProjectID = @PID", conn, trans))
+                            {
+                                delTasksCmd.Parameters.AddWithValue("@PID", projId);
+                                delTasksCmd.ExecuteNonQuery();
+                            }
+
+                            // 2. حذف كل الأعضاء المرتبطين بهذا المشروع
+                            using (SqlCommand delMembersCmd = new SqlCommand("DELETE FROM ProjectMembers WHERE ProjectID = @PID", conn, trans))
+                            {
+                                delMembersCmd.Parameters.AddWithValue("@PID", projId);
+                                delMembersCmd.ExecuteNonQuery();
+                            }
+
+                            // 3. حذف المشروع نفسه
+                            using (SqlCommand delProjCmd = new SqlCommand("DELETE FROM Projects WHERE ProjectID = @PID", conn, trans))
+                            {
+                                delProjCmd.Parameters.AddWithValue("@PID", projId);
+                                delProjCmd.ExecuteNonQuery();
+                            }
+
+                            trans.Commit();
+                        }
+                        catch
+                        {
+                            trans.Rollback();
+                            throw;
+                        }
+                    }
+                }
+
+                if (selectedProjectId == projId)
+                    selectedProjectId = 0;
+
+                MessageBox.Show($"Project \"{projName}\" and all its tasks have been deleted.", "Project Deleted", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                LoadProjectsData();
+            }
+            catch (SqlException ex)
+            {
+                MessageBox.Show("Error deleting project: " + ex.Message, "Database Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
         }
 
         private void SelectProject(int projId)
@@ -424,7 +524,6 @@ namespace Task_Mangement
                     Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right
                 };
 
-                // مربع الأفاتار بالحرف الأول من الاسم
                 string initial = !string.IsNullOrWhiteSpace(m.FullName) ? m.FullName.Substring(0, 1).ToUpper() : "?";
                 Label avatar = new Label
                 {
@@ -487,8 +586,8 @@ namespace Task_Mangement
 
         private void btnEdit_Click(object sender, EventArgs e)
         {
-            if (selectedProjectId == 0) return; // <-- ضيف السطر ده للأمان
-            TeamMember teamMemberForm = new TeamMember(selectedProjectId); // <-- وحط selectedProjectId بين القوسين هنا
+            if (selectedProjectId == 0) return;
+            TeamMember teamMemberForm = new TeamMember(selectedProjectId);
             teamMemberForm.ShowDialog();
             LoadProjectsData();
         }
