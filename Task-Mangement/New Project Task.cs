@@ -2,6 +2,8 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.Threading;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 
 namespace Task_Mangement
@@ -10,6 +12,9 @@ namespace Task_Mangement
     {
         private readonly int? editTaskId = null;
         private string selectedPriority = "Medium";
+        private bool _isLoadingData = false;
+        private CancellationTokenSource _cts;
+
         private const string TitlePlaceholder = "Review lecture notes";
         private const string DescPlaceholder = "Chapters 4 and 5 before the quiz";
 
@@ -20,11 +25,23 @@ namespace Task_Mangement
             public override string ToString() => Name;
         }
 
+        private class EditTaskPayload
+        {
+            public string Title { get; set; }
+            public string Description { get; set; }
+            public string Priority { get; set; }
+            public string Status { get; set; }
+            public DateTime? Deadline { get; set; }
+            public bool RemindOneDayBefore { get; set; }
+            public int ProjectID { get; set; }
+            public int AssignedTo { get; set; }
+        }
+
         public New_Project_Task()
         {
             InitializeComponent();
             SetupFormDefaults();
-            LoadUserProjects();
+            _ = InitializeFormAsync();
         }
 
         public New_Project_Task(int taskId)
@@ -32,8 +49,9 @@ namespace Task_Mangement
             this.editTaskId = taskId;
             InitializeComponent();
             SetupFormDefaults();
-            LoadUserProjects();
-            LoadTaskForEdit(taskId);
+            this.Text = "Edit Project Task";
+            btnSave.Text = "Update";
+            _ = InitializeFormAsync();
         }
 
         private void SetupFormDefaults()
@@ -52,7 +70,6 @@ namespace Task_Mangement
 
             SetPrioritySelection("Medium");
 
-            // تفعيل الـ Placeholder
             txtTitle.ForeColor = Color.Gray;
             txtTitle.Enter += (s, e) =>
             {
@@ -121,47 +138,185 @@ namespace Task_Mangement
             }
         }
 
-        // تحميل المشاريع اللي المستخدم Owner أو Member فيها
-        private void LoadUserProjects()
+        private async Task InitializeFormAsync()
         {
-            comProject.Items.Clear();
-            comProject.Items.Add(new ComboItem { ID = 0, Name = "Select" });
+            _cts?.Cancel();
+            _cts?.Dispose();
+            _cts = new CancellationTokenSource();
+            CancellationToken token = _cts.Token;
+
+            _isLoadingData = true;
+            btnSave.Enabled = false;
 
             try
             {
-                using (SqlConnection conn = DbHelper.GetConnection())
+                var data = await Task.Run(() =>
                 {
-                    string query = @"SELECT DISTINCT P.ProjectID, P.ProjectName
-                                     FROM Projects P
-                                     LEFT JOIN ProjectMembers PM ON P.ProjectID = PM.ProjectID
-                                     WHERE P.OwnerID = @UserID OR PM.UserID = @UserID
-                                     ORDER BY P.ProjectName ASC";
+                    token.ThrowIfCancellationRequested();
+                    var projects = new List<ComboItem>();
+                    EditTaskPayload taskDetails = null;
+                    var members = new List<ComboItem>();
 
-                    using (SqlCommand cmd = new SqlCommand(query, conn))
+                    using (SqlConnection conn = DbHelper.GetConnection())
                     {
-                        cmd.Parameters.AddWithValue("@UserID", DbHelper.CurrentUserID);
                         conn.Open();
-                        using (SqlDataReader r = cmd.ExecuteReader())
+
+                        string projQuery = @"SELECT DISTINCT P.ProjectID, P.ProjectName
+                                             FROM Projects P
+                                             LEFT JOIN ProjectMembers PM ON P.ProjectID = PM.ProjectID
+                                             WHERE P.OwnerID = @UserID OR PM.UserID = @UserID
+                                             ORDER BY P.ProjectName ASC";
+
+                        using (SqlCommand cmd = new SqlCommand(projQuery, conn))
                         {
-                            while (r.Read())
+                            cmd.Parameters.AddWithValue("@UserID", DbHelper.CurrentUserID);
+                            using (SqlDataReader r = cmd.ExecuteReader())
                             {
-                                comProject.Items.Add(new ComboItem
+                                while (r.Read())
                                 {
-                                    ID = Convert.ToInt32(r["ProjectID"]),
-                                    Name = r["ProjectName"].ToString()
-                                });
+                                    projects.Add(new ComboItem
+                                    {
+                                        ID = Convert.ToInt32(r["ProjectID"]),
+                                        Name = r["ProjectName"].ToString()
+                                    });
+                                }
                             }
+                        }
+
+                        if (editTaskId.HasValue)
+                        {
+                            string taskQuery = @"SELECT Title, Description, Priority, Status, Deadline, RemindOneDayBefore, ProjectID, AssignedTo
+                                                 FROM Tasks
+                                                 WHERE TaskID = @TaskID";
+
+                            using (SqlCommand cmd = new SqlCommand(taskQuery, conn))
+                            {
+                                cmd.Parameters.AddWithValue("@TaskID", editTaskId.Value);
+                                using (SqlDataReader r = cmd.ExecuteReader())
+                                {
+                                    if (r.Read())
+                                    {
+                                        taskDetails = new EditTaskPayload
+                                        {
+                                            Title = r["Title"].ToString(),
+                                            Description = r["Description"] != DBNull.Value ? r["Description"].ToString() : "",
+                                            Priority = r["Priority"] != DBNull.Value ? r["Priority"].ToString() : "Medium",
+                                            Status = r["Status"] != DBNull.Value ? r["Status"].ToString() : "To Do",
+                                            Deadline = r["Deadline"] != DBNull.Value ? (DateTime?)Convert.ToDateTime(r["Deadline"]) : null,
+                                            RemindOneDayBefore = r["RemindOneDayBefore"] != DBNull.Value && Convert.ToBoolean(r["RemindOneDayBefore"]),
+                                            ProjectID = r["ProjectID"] != DBNull.Value ? Convert.ToInt32(r["ProjectID"]) : 0,
+                                            AssignedTo = r["AssignedTo"] != DBNull.Value ? Convert.ToInt32(r["AssignedTo"]) : 0
+                                        };
+                                    }
+                                }
+                            }
+
+                            if (taskDetails != null && taskDetails.ProjectID > 0)
+                            {
+                                members = FetchProjectMembers(conn, taskDetails.ProjectID);
+                            }
+                        }
+                    }
+
+                    return (projects, taskDetails, members);
+                }, token);
+
+                if (token.IsCancellationRequested || this.IsDisposed) return;
+
+                comProject.Items.Clear();
+                comProject.Items.Add(new ComboItem { ID = 0, Name = "Select" });
+                foreach (var p in data.projects)
+                    comProject.Items.Add(p);
+                comProject.SelectedIndex = 0;
+
+                ResetMembersCombo();
+
+                if (data.taskDetails != null)
+                {
+                    var t = data.taskDetails;
+                    txtTitle.Text = t.Title;
+                    txtTitle.ForeColor = Color.Black;
+
+                    if (!string.IsNullOrWhiteSpace(t.Description))
+                    {
+                        txtdescripition.Text = t.Description;
+                        txtdescripition.ForeColor = Color.Black;
+                    }
+
+                    SetPrioritySelection(t.Priority);
+
+                    int statusIdx = cmbStatus.FindStringExact(t.Status);
+                    if (statusIdx >= 0) cmbStatus.SelectedIndex = statusIdx;
+
+                    if (t.Deadline.HasValue)
+                        dtpDeadline.Value = t.Deadline.Value;
+
+                    chkRemind.Checked = t.RemindOneDayBefore;
+
+                    for (int i = 0; i < comProject.Items.Count; i++)
+                    {
+                        if (comProject.Items[i] is ComboItem item && item.ID == t.ProjectID)
+                        {
+                            comProject.SelectedIndex = i;
+                            break;
+                        }
+                    }
+
+                    foreach (var m in data.members)
+                        comboBox2.Items.Add(m);
+
+                    for (int i = 0; i < comboBox2.Items.Count; i++)
+                    {
+                        if (comboBox2.Items[i] is ComboItem member && member.ID == t.AssignedTo)
+                        {
+                            comboBox2.SelectedIndex = i;
+                            break;
                         }
                     }
                 }
             }
+            catch (OperationCanceledException) { }
             catch (SqlException ex)
             {
-                MessageBox.Show("Error loading projects: " + ex.Message, "Database Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                if (!this.IsDisposed)
+                    MessageBox.Show("Error loading data: " + ex.Message, "Database Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
+            finally
+            {
+                _isLoadingData = false;
+                if (!this.IsDisposed)
+                    btnSave.Enabled = true;
+            }
+        }
 
-            comProject.SelectedIndex = 0;
-            ResetMembersCombo();
+        private List<ComboItem> FetchProjectMembers(SqlConnection conn, int projectId)
+        {
+            var members = new List<ComboItem>();
+            string query = @"SELECT DISTINCT U.UserID, U.FullName
+                             FROM Users U
+                             WHERE U.UserID IN (
+                                 SELECT OwnerID FROM Projects WHERE ProjectID = @ProjectID
+                                 UNION
+                                 SELECT UserID FROM ProjectMembers WHERE ProjectID = @ProjectID
+                             )
+                             ORDER BY U.FullName ASC";
+
+            using (SqlCommand cmd = new SqlCommand(query, conn))
+            {
+                cmd.Parameters.AddWithValue("@ProjectID", projectId);
+                using (SqlDataReader r = cmd.ExecuteReader())
+                {
+                    while (r.Read())
+                    {
+                        members.Add(new ComboItem
+                        {
+                            ID = Convert.ToInt32(r["UserID"]),
+                            Name = r["FullName"].ToString()
+                        });
+                    }
+                }
+            }
+            return members;
         }
 
         private void ResetMembersCombo()
@@ -171,126 +326,41 @@ namespace Task_Mangement
             comboBox2.SelectedIndex = 0;
         }
 
-        // تحميل أعضاء المشروع المختار (بما فيهم الـ Owner)
-        private void ComProject_SelectedIndexChanged(object sender, EventArgs e)
+        private async void ComProject_SelectedIndexChanged(object sender, EventArgs e)
         {
+            if (_isLoadingData) return;
+
             ResetMembersCombo();
 
             if (!(comProject.SelectedItem is ComboItem selectedProject) || selectedProject.ID == 0)
                 return;
 
+            int projectId = selectedProject.ID;
+
             try
             {
-                using (SqlConnection conn = DbHelper.GetConnection())
+                List<ComboItem> members = await Task.Run(() =>
                 {
-                    string query = @"SELECT DISTINCT U.UserID, U.FullName
-                                     FROM Users U
-                                     WHERE U.UserID IN (
-                                         SELECT OwnerID FROM Projects WHERE ProjectID = @ProjectID
-                                         UNION
-                                         SELECT UserID FROM ProjectMembers WHERE ProjectID = @ProjectID
-                                     )
-                                     ORDER BY U.FullName ASC";
-
-                    using (SqlCommand cmd = new SqlCommand(query, conn))
+                    using (SqlConnection conn = DbHelper.GetConnection())
                     {
-                        cmd.Parameters.AddWithValue("@ProjectID", selectedProject.ID);
                         conn.Open();
-                        using (SqlDataReader r = cmd.ExecuteReader())
-                        {
-                            while (r.Read())
-                            {
-                                comboBox2.Items.Add(new ComboItem
-                                {
-                                    ID = Convert.ToInt32(r["UserID"]),
-                                    Name = r["FullName"].ToString()
-                                });
-                            }
-                        }
+                        return FetchProjectMembers(conn, projectId);
                     }
+                });
+
+                if (this.IsDisposed) return;
+
+                if (comProject.SelectedItem is ComboItem current && current.ID == projectId)
+                {
+                    foreach (var m in members)
+                        comboBox2.Items.Add(m);
+                    comboBox2.SelectedIndex = 0;
                 }
             }
             catch (SqlException ex)
             {
-                MessageBox.Show("Error loading project members: " + ex.Message, "Database Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
-            }
-
-            comboBox2.SelectedIndex = 0;
-        }
-
-        // تحميل بيانات المهمة في وضع التعديل
-        private void LoadTaskForEdit(int taskId)
-        {
-            this.Text = "Edit Project Task";
-            btnSave.Text = "Update";
-
-            try
-            {
-                using (SqlConnection conn = DbHelper.GetConnection())
-                {
-                    string query = @"SELECT Title, Description, Priority, Status, Deadline, RemindOneDayBefore, ProjectID, AssignedTo
-                                     FROM Tasks
-                                     WHERE TaskID = @TaskID";
-
-                    using (SqlCommand cmd = new SqlCommand(query, conn))
-                    {
-                        cmd.Parameters.AddWithValue("@TaskID", taskId);
-                        conn.Open();
-
-                        using (SqlDataReader r = cmd.ExecuteReader())
-                        {
-                            if (r.Read())
-                            {
-                                txtTitle.Text = r["Title"].ToString();
-                                txtTitle.ForeColor = Color.Black;
-
-                                if (r["Description"] != DBNull.Value && !string.IsNullOrWhiteSpace(r["Description"].ToString()))
-                                {
-                                    txtdescripition.Text = r["Description"].ToString();
-                                    txtdescripition.ForeColor = Color.Black;
-                                }
-
-                                string priority = r["Priority"] != DBNull.Value ? r["Priority"].ToString() : "Medium";
-                                SetPrioritySelection(priority);
-
-                                string status = r["Status"] != DBNull.Value ? r["Status"].ToString() : "To Do";
-                                int statusIdx = cmbStatus.FindStringExact(status);
-                                if (statusIdx >= 0) cmbStatus.SelectedIndex = statusIdx;
-
-                                if (r["Deadline"] != DBNull.Value)
-                                    dtpDeadline.Value = Convert.ToDateTime(r["Deadline"]);
-
-                                chkRemind.Checked = r["RemindOneDayBefore"] != DBNull.Value && Convert.ToBoolean(r["RemindOneDayBefore"]);
-
-                                // تحديد المشروع في الـ ComboBox (سيستدعي تلقائياً تحميل الأعضاء)
-                                int projectId = r["ProjectID"] != DBNull.Value ? Convert.ToInt32(r["ProjectID"]) : 0;
-                                for (int i = 0; i < comProject.Items.Count; i++)
-                                {
-                                    if (comProject.Items[i] is ComboItem item && item.ID == projectId)
-                                    {
-                                        comProject.SelectedIndex = i;
-                                        break;
-                                    }
-                                }
-
-                                // تحديد العضو المكلف بالمهمة
-                                int assignedTo = r["AssignedTo"] != DBNull.Value ? Convert.ToInt32(r["AssignedTo"]) : 0;
-                                for (int i = 0; i < comboBox2.Items.Count; i++)
-                                {
-                                    if (comboBox2.Items[i] is ComboItem member && member.ID == assignedTo)
-                                    {
-                                        comboBox2.SelectedIndex = i;
-                                        break;
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            catch (SqlException ex)
-            {
-                MessageBox.Show("Error loading project task details: " + ex.Message, "Database Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                if (!this.IsDisposed)
+                    MessageBox.Show("Error loading project members: " + ex.Message, "Database Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
 
@@ -300,7 +370,7 @@ namespace Task_Mangement
             SetPrioritySelection(clickedBtn.Text);
         }
 
-        private void btnSave_Click(object sender, EventArgs e)
+        private async void btnSave_Click(object sender, EventArgs e)
         {
             string title = txtTitle.Text.Trim();
             if (string.IsNullOrEmpty(title) || title == TitlePlaceholder)
@@ -331,82 +401,88 @@ namespace Task_Mangement
             string status = cmbStatus.SelectedItem != null ? cmbStatus.SelectedItem.ToString() : "To Do";
             DateTime deadline = dtpDeadline.Value.Date;
             bool remind = chkRemind.Checked;
+            int projectId = selectedProject.ID;
+            int assignedUserId = assignedUser.ID;
+
+            btnSave.Enabled = false;
+            string originalText = btnSave.Text;
+            btnSave.Text = editTaskId.HasValue ? "Updating..." : "Saving...";
 
             try
             {
-                using (SqlConnection conn = DbHelper.GetConnection())
+                await Task.Run(() =>
                 {
-                    conn.Open();
-
-                    if (editTaskId.HasValue)
+                    using (SqlConnection conn = DbHelper.GetConnection())
                     {
-                        // تحديث بيانات المهمة الموجودة
-                        string updateTaskQuery = @"UPDATE Tasks
-                                                   SET Title = @Title,
-                                                       Description = @Description,
-                                                       Priority = @Priority,
-                                                       Status = @Status,
-                                                       Deadline = @Deadline,
-                                                       RemindOneDayBefore = @Remind,
-                                                       ProjectID = @ProjectID,
-                                                       AssignedTo = @AssignedTo
-                                                   WHERE TaskID = @TaskID";
+                        conn.Open();
 
-                        using (SqlCommand cmd = new SqlCommand(updateTaskQuery, conn))
+                        if (editTaskId.HasValue)
                         {
-                            cmd.Parameters.AddWithValue("@Title", title);
-                            cmd.Parameters.AddWithValue("@Description", string.IsNullOrEmpty(description) ? (object)DBNull.Value : description);
-                            cmd.Parameters.AddWithValue("@Priority", selectedPriority);
-                            cmd.Parameters.AddWithValue("@Status", status);
-                            cmd.Parameters.AddWithValue("@Deadline", deadline);
-                            cmd.Parameters.AddWithValue("@Remind", remind);
-                            cmd.Parameters.AddWithValue("@ProjectID", selectedProject.ID);
-                            cmd.Parameters.AddWithValue("@AssignedTo", assignedUser.ID);
-                            cmd.Parameters.AddWithValue("@TaskID", editTaskId.Value);
+                            string updateTaskQuery = @"UPDATE Tasks
+                                                       SET Title = @Title,
+                                                           Description = @Description,
+                                                           Priority = @Priority,
+                                                           Status = @Status,
+                                                           Deadline = @Deadline,
+                                                           RemindOneDayBefore = @Remind,
+                                                           ProjectID = @ProjectID,
+                                                           AssignedTo = @AssignedTo
+                                                       WHERE TaskID = @TaskID";
 
-                            cmd.ExecuteNonQuery();
-                        }
-                    }
-                    else
-                    {
-                        // إضافة مهمة جديدة
-                        string insertTaskQuery = @"INSERT INTO Tasks (Title, Description, Priority, Status, Deadline, RemindOneDayBefore, ProjectID, AssignedTo)
-                                                   VALUES (@Title, @Description, @Priority, @Status, @Deadline, @Remind, @ProjectID, @AssignedTo)";
-
-                        using (SqlCommand cmd = new SqlCommand(insertTaskQuery, conn))
-                        {
-                            cmd.Parameters.AddWithValue("@Title", title);
-                            cmd.Parameters.AddWithValue("@Description", string.IsNullOrEmpty(description) ? (object)DBNull.Value : description);
-                            cmd.Parameters.AddWithValue("@Priority", selectedPriority);
-                            cmd.Parameters.AddWithValue("@Status", status);
-                            cmd.Parameters.AddWithValue("@Deadline", deadline);
-                            cmd.Parameters.AddWithValue("@Remind", remind);
-                            cmd.Parameters.AddWithValue("@ProjectID", selectedProject.ID);
-                            cmd.Parameters.AddWithValue("@AssignedTo", assignedUser.ID);
-
-                            cmd.ExecuteNonQuery();
-                        }
-
-                        // إرسال إشعار تلقائي للعضو عند الإنشاء
-                        if (assignedUser.ID != DbHelper.CurrentUserID)
-                        {
-                            string senderName = string.IsNullOrWhiteSpace(DbHelper.CurrentFullName) ? "Someone" : DbHelper.CurrentFullName;
-                            string notifTitle = $"{senderName} assigned you a task";
-                            string notifDetails = $"\"{title}\" · {selectedPriority} priority · due {deadline:MMM d}";
-
-                            string insertNotifQuery = @"INSERT INTO Notifications (UserID, Title, Details, Category, IsRead, CreatedAt)
-                                                        VALUES (@UserID, @Title, @Details, 'Assigned', 0, GETDATE())";
-
-                            using (SqlCommand notifCmd = new SqlCommand(insertNotifQuery, conn))
+                            using (SqlCommand cmd = new SqlCommand(updateTaskQuery, conn))
                             {
-                                notifCmd.Parameters.AddWithValue("@UserID", assignedUser.ID);
-                                notifCmd.Parameters.AddWithValue("@Title", notifTitle);
-                                notifCmd.Parameters.AddWithValue("@Details", notifDetails);
-                                notifCmd.ExecuteNonQuery();
+                                cmd.Parameters.AddWithValue("@Title", title);
+                                cmd.Parameters.AddWithValue("@Description", string.IsNullOrEmpty(description) ? (object)DBNull.Value : description);
+                                cmd.Parameters.AddWithValue("@Priority", selectedPriority);
+                                cmd.Parameters.AddWithValue("@Status", status);
+                                cmd.Parameters.AddWithValue("@Deadline", deadline);
+                                cmd.Parameters.AddWithValue("@Remind", remind);
+                                cmd.Parameters.AddWithValue("@ProjectID", projectId);
+                                cmd.Parameters.AddWithValue("@AssignedTo", assignedUserId);
+                                cmd.Parameters.AddWithValue("@TaskID", editTaskId.Value);
+
+                                cmd.ExecuteNonQuery();
+                            }
+                        }
+                        else
+                        {
+                            string insertTaskQuery = @"INSERT INTO Tasks (Title, Description, Priority, Status, Deadline, RemindOneDayBefore, ProjectID, AssignedTo)
+                                                       VALUES (@Title, @Description, @Priority, @Status, @Deadline, @Remind, @ProjectID, @AssignedTo)";
+
+                            using (SqlCommand cmd = new SqlCommand(insertTaskQuery, conn))
+                            {
+                                cmd.Parameters.AddWithValue("@Title", title);
+                                cmd.Parameters.AddWithValue("@Description", string.IsNullOrEmpty(description) ? (object)DBNull.Value : description);
+                                cmd.Parameters.AddWithValue("@Priority", selectedPriority);
+                                cmd.Parameters.AddWithValue("@Status", status);
+                                cmd.Parameters.AddWithValue("@Deadline", deadline);
+                                cmd.Parameters.AddWithValue("@Remind", remind);
+                                cmd.Parameters.AddWithValue("@ProjectID", projectId);
+                                cmd.Parameters.AddWithValue("@AssignedTo", assignedUserId);
+
+                                cmd.ExecuteNonQuery();
+                            }
+
+                            if (assignedUserId != DbHelper.CurrentUserID)
+                            {
+                                string senderName = string.IsNullOrWhiteSpace(DbHelper.CurrentFullName) ? "Someone" : DbHelper.CurrentFullName;
+                                string notifTitle = $"{senderName} assigned you a task";
+                                string notifDetails = $"\"{title}\" · {selectedPriority} priority · due {deadline:MMM d}";
+
+                                string insertNotifQuery = @"INSERT INTO Notifications (UserID, Title, Details, Category, IsRead, CreatedAt)
+                                                            VALUES (@UserID, @Title, @Details, 'Assigned', 0, GETDATE())";
+
+                                using (SqlCommand notifCmd = new SqlCommand(insertNotifQuery, conn))
+                                {
+                                    notifCmd.Parameters.AddWithValue("@UserID", assignedUserId);
+                                    notifCmd.Parameters.AddWithValue("@Title", notifTitle);
+                                    notifCmd.Parameters.AddWithValue("@Details", notifDetails);
+                                    notifCmd.ExecuteNonQuery();
+                                }
                             }
                         }
                     }
-                }
+                });
 
                 string successMsg = editTaskId.HasValue
                     ? "The project task has been updated successfully!"
@@ -419,12 +495,28 @@ namespace Task_Mangement
             {
                 MessageBox.Show("Database error while saving project task: " + ex.Message, "Database Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
+            finally
+            {
+                if (!this.IsDisposed)
+                {
+                    btnSave.Text = originalText;
+                    btnSave.Enabled = true;
+                }
+            }
         }
 
         private void btnCancel_Click(object sender, EventArgs e)
         {
+            _cts?.Cancel();
             this.DialogResult = DialogResult.Cancel;
             this.Close();
+        }
+
+        protected override void OnFormClosing(FormClosingEventArgs e)
+        {
+            _cts?.Cancel();
+            _cts?.Dispose();
+            base.OnFormClosing(e);
         }
 
         private void lblpriority_Click(object sender, EventArgs e) { }

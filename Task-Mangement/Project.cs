@@ -3,6 +3,9 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Drawing;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 
 namespace Task_Mangement
@@ -12,19 +15,59 @@ namespace Task_Mangement
         private FlowLayoutPanel flpProjectsList;
         private int selectedProjectId = 0;
 
+        private readonly List<ProjectSummaryItem> _cachedProjects = new List<ProjectSummaryItem>();
+        private readonly object _syncLock = new object();
+
+        private CancellationTokenSource _loadCts;
+        private CancellationTokenSource _teamCts;
+        private bool _isLoadingProjects = false;
+
+        private Button btnRefreshProjects;
+        private Button btnCancelLoad;
+        private ProgressBar pbAsyncLoad;
+        private Label lblAsyncStatus;
+
+        private class ProjectSummaryItem
+        {
+            public int ProjectID { get; set; }
+            public string ProjectName { get; set; }
+            public string Description { get; set; }
+            public int OwnerID { get; set; }
+            public string OwnerUsername { get; set; }
+            public int TotalTasks { get; set; }
+            public int DoneTasks { get; set; }
+            public int MembersCount { get; set; }
+            public DateTime? NextDeadline { get; set; }
+        }
+
+        private class ProjectMemberItem
+        {
+            public string FullName { get; set; }
+            public string Email { get; set; }
+            public bool IsOnline { get; set; }
+        }
+
+        private class LoadProgressInfo
+        {
+            public int Percentage { get; set; }
+            public string Message { get; set; }
+        }
+
         public Project()
         {
             InitializeComponent();
             lblDate.Text = DateTime.Now.ToString("dddd, MMM d yyyy");
             SetupDynamicProjectsLayout();
-            plnProject.Resize += (s, e) => FixResponsiveLayout();
-            LoadProjectsData();
+            SetupMultithreadingControls();
+            FixResponsiveLayout(showProgressUi: false);
+            plnProject.Resize += (s, e) => FixResponsiveLayout(_isLoadingProjects && pbAsyncLoad.Visible);
+
+            _ = LoadProjectsDataAsync(showProgressUi: false);
         }
 
-        // تجهيز حاوية المشاريع الديناميكية على الشمال وتنسيق بانيل الفريق على اليمين
         private void SetupDynamicProjectsLayout()
         {
-            panel1.Visible = false; // إخفاء الكارت الثابت بتاع الـ Designer
+            panel1.Visible = false;
 
             flpProjectsList = new FlowLayoutPanel
             {
@@ -38,10 +81,73 @@ namespace Task_Mangement
             plnProject.Controls.Add(flpProjectsList);
 
             panel2.BorderStyle = BorderStyle.FixedSingle;
-            FixResponsiveLayout();
         }
 
-        private void FixResponsiveLayout()
+        private void SetupMultithreadingControls()
+        {
+            btnRefreshProjects = new Button
+            {
+                Text = "Refresh",
+                Size = new Size(88, 43),
+                Top = 23,
+                BackColor = Color.White,
+                ForeColor = Color.FromArgb(47, 111, 237),
+                FlatStyle = FlatStyle.Flat,
+                Font = new Font("Segoe UI", 9.8F, FontStyle.Bold),
+                Cursor = Cursors.Hand
+            };
+            btnRefreshProjects.FlatAppearance.BorderColor = Color.FromArgb(47, 111, 237);
+            btnRefreshProjects.FlatAppearance.BorderSize = 1;
+            btnRefreshProjects.Click += async (s, e) => await LoadProjectsDataAsync(showProgressUi: true);
+
+            btnCancelLoad = new Button
+            {
+                Text = "Cancel",
+                Size = new Size(78, 43),
+                Top = 23,
+                BackColor = Color.FromArgb(220, 38, 38),
+                ForeColor = Color.White,
+                FlatStyle = FlatStyle.Flat,
+                Font = new Font("Segoe UI", 9.5F, FontStyle.Bold),
+                Cursor = Cursors.Hand,
+                Visible = false
+            };
+            btnCancelLoad.FlatAppearance.BorderSize = 0;
+            btnCancelLoad.Click += (s, e) =>
+            {
+                if (_loadCts != null && !_loadCts.IsCancellationRequested)
+                {
+                    UpdateStatusSafely(pbAsyncLoad.Value, "Cancelling...", Color.FromArgb(217, 119, 6));
+                    _loadCts.Cancel();
+                }
+            };
+
+            pbAsyncLoad = new ProgressBar
+            {
+                Size = new Size(190, 12),
+                Minimum = 0,
+                Maximum = 100,
+                Value = 0,
+                Visible = false
+            };
+
+            lblAsyncStatus = new Label
+            {
+                Text = "Refreshing...",
+                Size = new Size(145, 20),
+                Font = new Font("Segoe UI Semibold", 8.8F, FontStyle.Bold),
+                ForeColor = Color.FromArgb(47, 111, 237),
+                TextAlign = ContentAlignment.MiddleRight,
+                Visible = false
+            };
+
+            plnProject.Controls.Add(btnRefreshProjects);
+            plnProject.Controls.Add(btnCancelLoad);
+            plnProject.Controls.Add(pbAsyncLoad);
+            plnProject.Controls.Add(lblAsyncStatus);
+        }
+
+        private void FixResponsiveLayout(bool showProgressUi = false)
         {
             int margin = 21;
             int gap = 20;
@@ -49,7 +155,43 @@ namespace Task_Mangement
             int totalH = plnProject.ClientSize.Height;
             if (totalW <= 600 || totalH <= 300) return;
 
-            btnNewProject.Left = totalW - btnNewProject.Width - margin;
+            int rightCursor = totalW - margin;
+
+            btnNewProject.AutoSize = false;
+            btnNewProject.Size = new Size(144, 43);
+            btnNewProject.Top = 23;
+            rightCursor -= btnNewProject.Width;
+            btnNewProject.Left = rightCursor;
+            rightCursor -= 8;
+
+            if (btnRefreshProjects != null)
+            {
+                rightCursor -= btnRefreshProjects.Width;
+                btnRefreshProjects.Left = rightCursor;
+                rightCursor -= 8;
+            }
+
+            if (btnCancelLoad != null)
+            {
+                btnCancelLoad.Visible = showProgressUi;
+                if (showProgressUi)
+                {
+                    rightCursor -= btnCancelLoad.Width;
+                    btnCancelLoad.Left = rightCursor;
+                    rightCursor -= 10;
+                }
+            }
+
+            if (pbAsyncLoad != null && lblAsyncStatus != null)
+            {
+                pbAsyncLoad.Visible = showProgressUi;
+                lblAsyncStatus.Visible = showProgressUi;
+                if (showProgressUi)
+                {
+                    lblAsyncStatus.Location = new Point(rightCursor - lblAsyncStatus.Width, 23);
+                    pbAsyncLoad.Location = new Point(rightCursor - pbAsyncLoad.Width, 47);
+                }
+            }
 
             int leftWidth = (int)((totalW - (margin * 2) - gap) * 0.54);
             int rightWidth = totalW - (margin * 2) - gap - leftWidth;
@@ -70,72 +212,180 @@ namespace Task_Mangement
             panel2.Size = new Size(rightWidth, totalH - 120);
         }
 
-        public void LoadProjectsData()
+        private void UpdateStatusSafely(int percentage, string message, Color? color = null)
         {
-            flpProjectsList.Controls.Clear();
-            int firstProjectId = 0;
-            bool selectedStillExists = false;
+            if (this.IsDisposed || !this.IsHandleCreated) return;
+
+            if (this.InvokeRequired)
+            {
+                this.Invoke(new Action(() => UpdateStatusSafely(percentage, message, color)));
+                return;
+            }
+
+            pbAsyncLoad.Value = Math.Min(100, Math.Max(0, percentage));
+            lblAsyncStatus.Text = message;
+            if (color.HasValue)
+                lblAsyncStatus.ForeColor = color.Value;
+        }
+
+        private void SetLoadingUiState(bool loading, bool showProgressUi)
+        {
+            _isLoadingProjects = loading;
+            btnRefreshProjects.Enabled = !loading;
+            btnNewProject.Enabled = !loading;
+            FixResponsiveLayout(showProgressUi: loading && showProgressUi);
+        }
+
+        public async void LoadProjectsData()
+        {
+            await LoadProjectsDataAsync(showProgressUi: false);
+        }
+
+        private async Task LoadProjectsDataAsync(bool showProgressUi)
+        {
+            if (_isLoadingProjects) return;
+
+            _loadCts?.Dispose();
+            _loadCts = new CancellationTokenSource();
+            CancellationToken token = _loadCts.Token;
+
+            SetLoadingUiState(true, showProgressUi);
+            if (showProgressUi)
+                UpdateStatusSafely(20, "Loading projects (20%)...", Color.FromArgb(47, 111, 237));
+
+            IProgress<LoadProgressInfo> progress = new Progress<LoadProgressInfo>(info =>
+            {
+                if (showProgressUi)
+                    UpdateStatusSafely(info.Percentage, info.Message, Color.FromArgb(47, 111, 237));
+            });
 
             try
             {
-                using (SqlConnection conn = DbHelper.GetConnection())
+                await Task.Run(() => FetchProjectsWorker(progress, token, simulateSteps: showProgressUi), token);
+
+                if (token.IsCancellationRequested || this.IsDisposed) return;
+
+                await RenderProjectsCardsAsync(showProgressUi);
+
+                if (showProgressUi)
                 {
-                    string query = @"
-                        SELECT DISTINCT
-                            P.ProjectID,
-                            P.ProjectName,
-                            ISNULL(P.Description, '') AS Description,
-                            P.OwnerID,
-                            U.Username AS OwnerUsername,
-                            (SELECT COUNT(*) FROM Tasks T WHERE T.ProjectID = P.ProjectID) AS TotalTasks,
-                            (SELECT COUNT(*) FROM Tasks T WHERE T.ProjectID = P.ProjectID AND LOWER(T.Status) = 'done') AS DoneTasks,
-                            (SELECT COUNT(*) FROM (
-                                SELECT OwnerID AS UID FROM Projects WHERE ProjectID = P.ProjectID
-                                UNION
-                                SELECT UserID AS UID FROM ProjectMembers WHERE ProjectID = P.ProjectID
-                            ) M) AS MembersCount,
-                            (SELECT MIN(T.Deadline) FROM Tasks T WHERE T.ProjectID = P.ProjectID AND LOWER(T.Status) <> 'done') AS NextDeadline
-                        FROM Projects P
-                        INNER JOIN Users U ON P.OwnerID = U.UserID
-                        LEFT JOIN ProjectMembers PM ON P.ProjectID = PM.ProjectID
-                        WHERE P.OwnerID = @UserID OR PM.UserID = @UserID
-                        ORDER BY P.ProjectID DESC";
-
-                    using (SqlCommand cmd = new SqlCommand(query, conn))
-                    {
-                        cmd.Parameters.AddWithValue("@UserID", DbHelper.CurrentUserID);
-                        conn.Open();
-
-                        using (SqlDataReader r = cmd.ExecuteReader())
-                        {
-                            while (r.Read())
-                            {
-                                int projId = Convert.ToInt32(r["ProjectID"]);
-                                string name = r["ProjectName"].ToString();
-                                string desc = r["Description"].ToString();
-                                int ownerId = Convert.ToInt32(r["OwnerID"]);
-                                string owner = r["OwnerUsername"].ToString();
-                                int totalTasks = Convert.ToInt32(r["TotalTasks"]);
-                                int doneTasks = Convert.ToInt32(r["DoneTasks"]);
-                                int membersCount = Convert.ToInt32(r["MembersCount"]);
-                                DateTime? nextDeadline = r["NextDeadline"] != DBNull.Value
-                                    ? (DateTime?)Convert.ToDateTime(r["NextDeadline"])
-                                    : null;
-
-                                if (firstProjectId == 0) firstProjectId = projId;
-                                if (projId == selectedProjectId) selectedStillExists = true;
-
-                                Panel card = CreateProjectCard(projId, name, desc, ownerId, owner, totalTasks, doneTasks, membersCount, nextDeadline);
-                                flpProjectsList.Controls.Add(card);
-                            }
-                        }
-                    }
+                    UpdateStatusSafely(100, "Updated (100%)", Color.FromArgb(22, 163, 74));
+                    await Task.Delay(400);
                 }
+            }
+            catch (OperationCanceledException)
+            {
+                MessageBox.Show("Projects refresh was cancelled.", "Cancelled", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             }
             catch (SqlException ex)
             {
                 MessageBox.Show("Error loading projects: " + ex.Message, "Database Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
+            finally
+            {
+                SetLoadingUiState(false, false);
+            }
+        }
+
+        private void FetchProjectsWorker(IProgress<LoadProgressInfo> progress, CancellationToken token, bool simulateSteps)
+        {
+            token.ThrowIfCancellationRequested();
+            var fetched = new List<ProjectSummaryItem>();
+
+            progress?.Report(new LoadProgressInfo { Percentage = 45, Message = "Querying DB (45%)..." });
+            if (simulateSteps) Thread.Sleep(200);
+            token.ThrowIfCancellationRequested();
+
+            using (SqlConnection conn = DbHelper.GetConnection())
+            {
+                string query = @"
+                    SELECT DISTINCT
+                        P.ProjectID,
+                        P.ProjectName,
+                        ISNULL(P.Description, '') AS Description,
+                        P.OwnerID,
+                        U.Username AS OwnerUsername,
+                        (SELECT COUNT(*) FROM Tasks T WHERE T.ProjectID = P.ProjectID) AS TotalTasks,
+                        (SELECT COUNT(*) FROM Tasks T WHERE T.ProjectID = P.ProjectID AND LOWER(T.Status) = 'done') AS DoneTasks,
+                        (SELECT COUNT(*) FROM (
+                            SELECT OwnerID AS UID FROM Projects WHERE ProjectID = P.ProjectID
+                            UNION
+                            SELECT UserID AS UID FROM ProjectMembers WHERE ProjectID = P.ProjectID
+                        ) M) AS MembersCount,
+                        (SELECT MIN(T.Deadline) FROM Tasks T WHERE T.ProjectID = P.ProjectID AND LOWER(T.Status) <> 'done') AS NextDeadline
+                    FROM Projects P
+                    INNER JOIN Users U ON P.OwnerID = U.UserID
+                    LEFT JOIN ProjectMembers PM ON P.ProjectID = PM.ProjectID
+                    WHERE P.OwnerID = @UserID OR PM.UserID = @UserID
+                    ORDER BY P.ProjectID DESC";
+
+                using (SqlCommand cmd = new SqlCommand(query, conn))
+                {
+                    cmd.Parameters.AddWithValue("@UserID", DbHelper.CurrentUserID);
+                    conn.Open();
+
+                    using (SqlDataReader r = cmd.ExecuteReader())
+                    {
+                        while (r.Read())
+                        {
+                            token.ThrowIfCancellationRequested();
+                            fetched.Add(new ProjectSummaryItem
+                            {
+                                ProjectID = Convert.ToInt32(r["ProjectID"]),
+                                ProjectName = r["ProjectName"].ToString(),
+                                Description = r["Description"].ToString(),
+                                OwnerID = Convert.ToInt32(r["OwnerID"]),
+                                OwnerUsername = r["OwnerUsername"].ToString(),
+                                TotalTasks = Convert.ToInt32(r["TotalTasks"]),
+                                DoneTasks = Convert.ToInt32(r["DoneTasks"]),
+                                MembersCount = Convert.ToInt32(r["MembersCount"]),
+                                NextDeadline = r["NextDeadline"] != DBNull.Value
+                                    ? (DateTime?)Convert.ToDateTime(r["NextDeadline"])
+                                    : null
+                            });
+                        }
+                    }
+                }
+            }
+
+            progress?.Report(new LoadProgressInfo { Percentage = 85, Message = "Building view (85%)..." });
+            if (simulateSteps) Thread.Sleep(150);
+            token.ThrowIfCancellationRequested();
+
+            lock (_syncLock)
+            {
+                _cachedProjects.Clear();
+                _cachedProjects.AddRange(fetched);
+            }
+        }
+
+        private async Task RenderProjectsCardsAsync(bool showProgressUi)
+        {
+            List<ProjectSummaryItem> snapshot;
+            lock (_syncLock)
+            {
+                snapshot = _cachedProjects.ToList();
+            }
+
+            flpProjectsList.SuspendLayout();
+            flpProjectsList.Controls.Clear();
+
+            int firstProjectId = 0;
+            bool selectedStillExists = false;
+
+            foreach (var p in snapshot)
+            {
+                if (firstProjectId == 0) firstProjectId = p.ProjectID;
+                if (p.ProjectID == selectedProjectId) selectedStillExists = true;
+
+                Panel card = CreateProjectCard(
+                    p.ProjectID, p.ProjectName, p.Description,
+                    p.OwnerID, p.OwnerUsername, p.TotalTasks,
+                    p.DoneTasks, p.MembersCount, p.NextDeadline);
+                flpProjectsList.Controls.Add(card);
+            }
+
+            flpProjectsList.ResumeLayout();
 
             if (flpProjectsList.Controls.Count == 0)
             {
@@ -154,7 +404,7 @@ namespace Task_Mangement
             else
             {
                 int targetId = selectedStillExists ? selectedProjectId : firstProjectId;
-                SelectProject(targetId);
+                await SelectProjectAsync(targetId);
             }
         }
 
@@ -250,12 +500,12 @@ namespace Task_Mangement
                 Cursor = Cursors.Hand
             };
             btnCardEdit.FlatAppearance.BorderSize = 0;
-            btnCardEdit.Click += (s, e) =>
+            btnCardEdit.Click += async (s, e) =>
             {
-                SelectProject(projId);
+                await SelectProjectAsync(projId);
                 TeamMember teamMemberForm = new TeamMember(projId);
                 teamMemberForm.ShowDialog();
-                LoadProjectsData();
+                await LoadProjectsDataAsync(showProgressUi: false);
             };
 
             Button btnCardReport = new Button
@@ -271,9 +521,9 @@ namespace Task_Mangement
                 Cursor = Cursors.Hand
             };
             btnCardReport.FlatAppearance.BorderSize = 0;
-            btnCardReport.Click += (s, e) =>
+            btnCardReport.Click += async (s, e) =>
             {
-                SelectProject(projId);
+                await SelectProjectAsync(projId);
                 ReportProjectTeam reportProjectForm = new ReportProjectTeam(projId);
                 reportProjectForm.ShowDialog();
             };
@@ -292,7 +542,7 @@ namespace Task_Mangement
                 Visible = isOwner
             };
             btnCardDelete.FlatAppearance.BorderSize = 0;
-            btnCardDelete.Click += (s, e) => DeleteProjectWithAllTasks(projId, name);
+            btnCardDelete.Click += async (s, e) => await DeleteProjectWithAllTasksAsync(projId, name, btnCardDelete);
 
             card.Controls.Add(lblName);
             card.Controls.Add(lblOwner);
@@ -304,7 +554,7 @@ namespace Task_Mangement
             card.Controls.Add(btnCardReport);
             card.Controls.Add(btnCardDelete);
 
-            EventHandler selectHandler = (s, e) => SelectProject(projId);
+            EventHandler selectHandler = async (s, e) => await SelectProjectAsync(projId);
             card.Click += selectHandler;
             lblName.Click += selectHandler;
             lblDesc.Click += selectHandler;
@@ -348,8 +598,7 @@ namespace Task_Mangement
             }
         }
 
-        // حذف المشروع وكل المهام المرتبطة به من عند جميع الأعضاء
-        private void DeleteProjectWithAllTasks(int projId, string projName)
+        private async Task DeleteProjectWithAllTasksAsync(int projId, string projName, Button triggerBtn)
         {
             DialogResult confirm = MessageBox.Show(
                 $"Are you sure you want to delete project \"{projName}\"?\n\nThis will permanently delete ALL tasks assigned to all team members in this project.",
@@ -359,59 +608,61 @@ namespace Task_Mangement
 
             if (confirm != DialogResult.Yes) return;
 
+            triggerBtn.Enabled = false;
             try
             {
-                using (SqlConnection conn = DbHelper.GetConnection())
+                await Task.Run(() =>
                 {
-                    conn.Open();
-                    using (SqlTransaction trans = conn.BeginTransaction())
+                    using (SqlConnection conn = DbHelper.GetConnection())
                     {
-                        try
+                        conn.Open();
+                        using (SqlTransaction trans = conn.BeginTransaction())
                         {
-                            // 1. حذف كل المهام المرتبطة بهذا المشروع من عند جميع المستخدمين
-                            using (SqlCommand delTasksCmd = new SqlCommand("DELETE FROM Tasks WHERE ProjectID = @PID", conn, trans))
+                            try
                             {
-                                delTasksCmd.Parameters.AddWithValue("@PID", projId);
-                                delTasksCmd.ExecuteNonQuery();
-                            }
+                                using (SqlCommand delTasksCmd = new SqlCommand("DELETE FROM Tasks WHERE ProjectID = @PID", conn, trans))
+                                {
+                                    delTasksCmd.Parameters.AddWithValue("@PID", projId);
+                                    delTasksCmd.ExecuteNonQuery();
+                                }
 
-                            // 2. حذف كل الأعضاء المرتبطين بهذا المشروع
-                            using (SqlCommand delMembersCmd = new SqlCommand("DELETE FROM ProjectMembers WHERE ProjectID = @PID", conn, trans))
+                                using (SqlCommand delMembersCmd = new SqlCommand("DELETE FROM ProjectMembers WHERE ProjectID = @PID", conn, trans))
+                                {
+                                    delMembersCmd.Parameters.AddWithValue("@PID", projId);
+                                    delMembersCmd.ExecuteNonQuery();
+                                }
+
+                                using (SqlCommand delProjCmd = new SqlCommand("DELETE FROM Projects WHERE ProjectID = @PID", conn, trans))
+                                {
+                                    delProjCmd.Parameters.AddWithValue("@PID", projId);
+                                    delProjCmd.ExecuteNonQuery();
+                                }
+
+                                trans.Commit();
+                            }
+                            catch
                             {
-                                delMembersCmd.Parameters.AddWithValue("@PID", projId);
-                                delMembersCmd.ExecuteNonQuery();
+                                trans.Rollback();
+                                throw;
                             }
-
-                            // 3. حذف المشروع نفسه
-                            using (SqlCommand delProjCmd = new SqlCommand("DELETE FROM Projects WHERE ProjectID = @PID", conn, trans))
-                            {
-                                delProjCmd.Parameters.AddWithValue("@PID", projId);
-                                delProjCmd.ExecuteNonQuery();
-                            }
-
-                            trans.Commit();
-                        }
-                        catch
-                        {
-                            trans.Rollback();
-                            throw;
                         }
                     }
-                }
+                });
 
                 if (selectedProjectId == projId)
                     selectedProjectId = 0;
 
                 MessageBox.Show($"Project \"{projName}\" and all its tasks have been deleted.", "Project Deleted", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                LoadProjectsData();
+                await LoadProjectsDataAsync(showProgressUi: false);
             }
             catch (SqlException ex)
             {
+                triggerBtn.Enabled = true;
                 MessageBox.Show("Error deleting project: " + ex.Message, "Database Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
 
-        private void SelectProject(int projId)
+        private async Task SelectProjectAsync(int projId)
         {
             selectedProjectId = projId;
 
@@ -423,7 +674,7 @@ namespace Task_Mangement
                 }
             }
 
-            LoadProjectTeam(projId);
+            await LoadProjectTeamAsync(projId);
         }
 
         private void ClearTeamPanel()
@@ -440,58 +691,87 @@ namespace Task_Mangement
             panel2.Controls.Add(lblEmpty);
         }
 
-        private void LoadProjectTeam(int projId)
+        private async Task LoadProjectTeamAsync(int projId)
         {
-            panel2.SuspendLayout();
-            panel2.Controls.Clear();
+            _teamCts?.Cancel();
+            _teamCts?.Dispose();
+            _teamCts = new CancellationTokenSource();
+            CancellationToken token = _teamCts.Token;
 
             string projectName = "Project";
-            var members = new List<(string FullName, string Email, bool IsOnline)>();
+            List<ProjectMemberItem> members = null;
 
             try
             {
-                using (SqlConnection conn = DbHelper.GetConnection())
+                var result = await Task.Run(() =>
                 {
-                    conn.Open();
+                    token.ThrowIfCancellationRequested();
+                    string pName = "Project";
+                    var list = new List<ProjectMemberItem>();
 
-                    using (SqlCommand pCmd = new SqlCommand("SELECT ProjectName FROM Projects WHERE ProjectID = @PID", conn))
+                    using (SqlConnection conn = DbHelper.GetConnection())
                     {
-                        pCmd.Parameters.AddWithValue("@PID", projId);
-                        object res = pCmd.ExecuteScalar();
-                        if (res != null) projectName = res.ToString();
-                    }
+                        conn.Open();
 
-                    string membersQuery = @"
-                        SELECT DISTINCT U.UserID, U.FullName, U.Email, ISNULL(U.IsOnline, 0) AS IsOnline
-                        FROM Users U
-                        WHERE U.UserID IN (
-                            SELECT OwnerID FROM Projects WHERE ProjectID = @PID
-                            UNION
-                            SELECT UserID FROM ProjectMembers WHERE ProjectID = @PID
-                        )
-                        ORDER BY U.FullName ASC";
+                        string batchSql = @"
+                            SELECT ProjectName FROM Projects WHERE ProjectID = @PID;
 
-                    using (SqlCommand mCmd = new SqlCommand(membersQuery, conn))
-                    {
-                        mCmd.Parameters.AddWithValue("@PID", projId);
-                        using (SqlDataReader r = mCmd.ExecuteReader())
+                            SELECT DISTINCT U.UserID, U.FullName, U.Email, ISNULL(U.IsOnline, 0) AS IsOnline
+                            FROM Users U
+                            WHERE U.UserID IN (
+                                SELECT OwnerID FROM Projects WHERE ProjectID = @PID
+                                UNION
+                                SELECT UserID FROM ProjectMembers WHERE ProjectID = @PID
+                            )
+                            ORDER BY U.FullName ASC;";
+
+                        using (SqlCommand cmd = new SqlCommand(batchSql, conn))
                         {
-                            while (r.Read())
+                            cmd.Parameters.AddWithValue("@PID", projId);
+                            using (SqlDataReader r = cmd.ExecuteReader())
                             {
-                                members.Add((
-                                    r["FullName"].ToString(),
-                                    r["Email"].ToString(),
-                                    Convert.ToBoolean(r["IsOnline"])
-                                ));
+                                if (r.Read() && r["ProjectName"] != DBNull.Value)
+                                    pName = r["ProjectName"].ToString();
+
+                                if (r.NextResult())
+                                {
+                                    while (r.Read())
+                                    {
+                                        token.ThrowIfCancellationRequested();
+                                        list.Add(new ProjectMemberItem
+                                        {
+                                            FullName = r["FullName"].ToString(),
+                                            Email = r["Email"].ToString(),
+                                            IsOnline = Convert.ToBoolean(r["IsOnline"])
+                                        });
+                                    }
+                                }
                             }
                         }
                     }
-                }
+
+                    return (pName, list);
+                }, token);
+
+                if (token.IsCancellationRequested || this.IsDisposed) return;
+
+                projectName = result.pName;
+                members = result.list;
+            }
+            catch (OperationCanceledException)
+            {
+                return;
             }
             catch (SqlException ex)
             {
                 MessageBox.Show("Error loading team: " + ex.Message, "Database Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                return;
             }
+
+            if (members == null) return;
+
+            panel2.SuspendLayout();
+            panel2.Controls.Clear();
 
             Label lblHeader = new Label
             {
@@ -577,19 +857,19 @@ namespace Task_Mangement
             panel2.ResumeLayout();
         }
 
-        private void btnNewProject_Click(object sender, EventArgs e)
+        private async void btnNewProject_Click(object sender, EventArgs e)
         {
             New_Project newProjectForm = new New_Project();
             newProjectForm.ShowDialog();
-            LoadProjectsData();
+            await LoadProjectsDataAsync(showProgressUi: false);
         }
 
-        private void btnEdit_Click(object sender, EventArgs e)
+        private async void btnEdit_Click(object sender, EventArgs e)
         {
             if (selectedProjectId == 0) return;
             TeamMember teamMemberForm = new TeamMember(selectedProjectId);
             teamMemberForm.ShowDialog();
-            LoadProjectsData();
+            await LoadProjectsDataAsync(showProgressUi: false);
         }
 
         private void button1_Click(object sender, EventArgs e)
@@ -611,7 +891,16 @@ namespace Task_Mangement
             {
                 plnProject.Dock = DockStyle.Fill;
             }
-            FixResponsiveLayout();
+            FixResponsiveLayout(_isLoadingProjects && pbAsyncLoad.Visible);
+        }
+
+        protected override void OnFormClosing(FormClosingEventArgs e)
+        {
+            _loadCts?.Cancel();
+            _loadCts?.Dispose();
+            _teamCts?.Cancel();
+            _teamCts?.Dispose();
+            base.OnFormClosing(e);
         }
 
         private void label1_Click(object sender, EventArgs e) { }

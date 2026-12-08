@@ -37,10 +37,10 @@
             this.label2 = new System.Windows.Forms.Label();
             this.label1 = new System.Windows.Forms.Label();
             this.panel2 = new System.Windows.Forms.Panel();
-            this.panel1 = new System.Windows.Forms.Panel();
+            this.checkBox_ShowPass = new System.Windows.Forms.CheckBox();
             this.txtConfPass = new System.Windows.Forms.TextBox();
             this.label5 = new System.Windows.Forms.Label();
-            this.checkBox_ShowPass = new System.Windows.Forms.CheckBox();
+            this.panel1 = new System.Windows.Forms.Panel();
             this.panel2.SuspendLayout();
             this.panel1.SuspendLayout();
             this.SuspendLayout();
@@ -163,18 +163,19 @@
             this.panel2.Size = new System.Drawing.Size(642, 660);
             this.panel2.TabIndex = 3;
             // 
-            // panel1
+            // checkBox_ShowPass
             // 
-            this.panel1.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(27)))), ((int)(((byte)(37)))), ((int)(((byte)(75)))));
-            this.panel1.Controls.Add(this.label3);
-            this.panel1.Controls.Add(this.label2);
-            this.panel1.Controls.Add(this.label1);
-            this.panel1.Dock = System.Windows.Forms.DockStyle.Left;
-            this.panel1.Location = new System.Drawing.Point(0, 0);
-            this.panel1.Margin = new System.Windows.Forms.Padding(4);
-            this.panel1.Name = "panel1";
-            this.panel1.Size = new System.Drawing.Size(448, 660);
-            this.panel1.TabIndex = 2;
+            this.checkBox_ShowPass.AutoSize = true;
+            this.checkBox_ShowPass.Checked = true;
+            this.checkBox_ShowPass.CheckState = System.Windows.Forms.CheckState.Checked;
+            this.checkBox_ShowPass.Cursor = System.Windows.Forms.Cursors.Hand;
+            this.checkBox_ShowPass.Location = new System.Drawing.Point(43, 353);
+            this.checkBox_ShowPass.Name = "checkBox_ShowPass";
+            this.checkBox_ShowPass.Size = new System.Drawing.Size(157, 27);
+            this.checkBox_ShowPass.TabIndex = 20;
+            this.checkBox_ShowPass.Text = "Show password";
+            this.checkBox_ShowPass.UseVisualStyleBackColor = true;
+            this.checkBox_ShowPass.CheckedChanged += new System.EventHandler(this.checkBox_ShowPass_CheckedChanged);
             // 
             // txtConfPass
             // 
@@ -199,19 +200,18 @@
             this.label5.TabIndex = 18;
             this.label5.Text = "Confirm Password";
             // 
-            // checkBox_ShowPass
+            // panel1
             // 
-            this.checkBox_ShowPass.AutoSize = true;
-            this.checkBox_ShowPass.Checked = true;
-            this.checkBox_ShowPass.CheckState = System.Windows.Forms.CheckState.Checked;
-            this.checkBox_ShowPass.Cursor = System.Windows.Forms.Cursors.Hand;
-            this.checkBox_ShowPass.Location = new System.Drawing.Point(43, 353);
-            this.checkBox_ShowPass.Name = "checkBox_ShowPass";
-            this.checkBox_ShowPass.Size = new System.Drawing.Size(157, 27);
-            this.checkBox_ShowPass.TabIndex = 20;
-            this.checkBox_ShowPass.Text = "Show password";
-            this.checkBox_ShowPass.UseVisualStyleBackColor = true;
-            this.checkBox_ShowPass.CheckedChanged += new System.EventHandler(this.checkBox_ShowPass_CheckedChanged);
+            this.panel1.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(27)))), ((int)(((byte)(37)))), ((int)(((byte)(75)))));
+            this.panel1.Controls.Add(this.label3);
+            this.panel1.Controls.Add(this.label2);
+            this.panel1.Controls.Add(this.label1);
+            this.panel1.Dock = System.Windows.Forms.DockStyle.Left;
+            this.panel1.Location = new System.Drawing.Point(0, 0);
+            this.panel1.Margin = new System.Windows.Forms.Padding(4);
+            this.panel1.Name = "panel1";
+            this.panel1.Size = new System.Drawing.Size(448, 660);
+            this.panel1.TabIndex = 2;
             // 
             // Change_Password
             // 
@@ -222,6 +222,7 @@
             this.Controls.Add(this.panel1);
             this.Name = "Change_Password";
             this.Text = "Change_Password";
+            this.Load += new System.EventHandler(this.Change_Password_Load);
             this.panel2.ResumeLayout(false);
             this.panel2.PerformLayout();
             this.panel1.ResumeLayout(false);

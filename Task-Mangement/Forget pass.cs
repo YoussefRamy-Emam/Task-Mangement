@@ -1,10 +1,5 @@
-﻿using System;
-using System.Collections.Generic;
-using System.ComponentModel;
-using System.Data;
-using System.Drawing;
-using System.Linq;
-using System.Text;
+﻿using Microsoft.Data.SqlClient;
+using System;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 
@@ -12,34 +7,89 @@ namespace Task_Mangement
 {
     public partial class Forget_pass : Form
     {
+        private string _generatedCode;
+        private string _verifiedEmail;
+
         public Forget_pass()
         {
             InitializeComponent();
         }
 
-        private void Forget_pass_Load(object sender, EventArgs e)
+        private void Forget_pass_Load(object sender, EventArgs e) { }
+        private void splitContainer1_Panel1_Paint(object sender, PaintEventArgs e) { }
+        private void splitContainer1_Panel2_Paint(object sender, PaintEventArgs e) { }
+        private void label3_Click(object sender, EventArgs e) { }
+        private void textBox1_TextChanged(object sender, EventArgs e) { }
+        private void textBox2_TextChanged(object sender, EventArgs e) { }
+        private void textBox3_TextChanged(object sender, EventArgs e) { }
+        private void textBox5_KeyPress(object sender, KeyPressEventArgs e) { }
+
+        private async void button1_Click(object sender, EventArgs e)
         {
+            string email = TxtEmail.Text.Trim();
+            errorProviderEmail.Clear();
 
-        }
+            if (string.IsNullOrWhiteSpace(email))
+            {
+                errorProviderEmail.SetError(TxtEmail, "Email address is required.");
+                MessageBox.Show("Please enter your email address first.", "Alert", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                TxtEmail.Focus();
+                return;
+            }
 
-        private void splitContainer1_Panel1_Paint(object sender, PaintEventArgs e)
-        {
+            if (!email.EndsWith("@gmail.com", StringComparison.OrdinalIgnoreCase) || email.Length <= 10 || email.Contains(" "))
+            {
+                errorProviderEmail.SetError(TxtEmail, "Please enter a valid Gmail address.");
+                MessageBox.Show("Please enter a valid Gmail address.", "Email Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                TxtEmail.Focus();
+                return;
+            }
 
-        }
+            button1.Enabled = false;
+            string originalText = button1.Text;
+            button1.Text = "Sending...";
 
-        private void splitContainer1_Panel2_Paint(object sender, PaintEventArgs e)
-        {
+            try
+            {
+                bool emailExists = await Task.Run(() =>
+                {
+                    using (SqlConnection conn = DbHelper.GetConnection())
+                    {
+                        string query = "SELECT COUNT(*) FROM Users WHERE Email = @Email";
+                        using (SqlCommand cmd = new SqlCommand(query, conn))
+                        {
+                            cmd.Parameters.AddWithValue("@Email", email);
+                            conn.Open();
+                            return Convert.ToInt32(cmd.ExecuteScalar()) > 0;
+                        }
+                    }
+                });
 
-        }
+                if (!emailExists)
+                {
+                    errorProviderEmail.SetError(TxtEmail, "No account found with this email.");
+                    MessageBox.Show("This email is not registered in our system.", "Not Found", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return;
+                }
 
-        private void label3_Click(object sender, EventArgs e)
-        {
+                _verifiedEmail = email;
+                _generatedCode = new Random().Next(100000, 999999).ToString();
 
-        }
-
-        private void textBox1_TextChanged(object sender, EventArgs e)
-        {
-
+                MessageBox.Show($"Verification code sent!\nYour reset code is: {_generatedCode}", "Code Sent", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                CodeBox1.Focus();
+            }
+            catch (SqlException ex)
+            {
+                MessageBox.Show("Database error: " + ex.Message, "Database Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+            finally
+            {
+                if (!this.IsDisposed)
+                {
+                    button1.Text = originalText;
+                    button1.Enabled = true;
+                }
+            }
         }
 
         private void btnVerify_Click(object sender, EventArgs e)
@@ -51,9 +101,7 @@ namespace Task_Mangement
 
             if (code.Length < 6)
             {
-                errorProviderCode.SetError(CodeBox6, "من فضلك أدخل الـ 6 أرقام كاملة.");
-
-                
+                errorProviderCode.SetError(CodeBox6, "Please enter the full 6-digit code.");
                 TextBox[] boxes = { CodeBox1, CodeBox2, CodeBox3, CodeBox4, CodeBox5, CodeBox6 };
                 foreach (TextBox box in boxes)
                 {
@@ -66,10 +114,25 @@ namespace Task_Mangement
                 return;
             }
 
-            Change_Password changePass = new Change_Password();
-            changePass.ShowDialog();
-            this.Hide();
+            if (string.IsNullOrEmpty(_generatedCode) || string.IsNullOrEmpty(_verifiedEmail))
+            {
+                MessageBox.Show("Please request a reset code first.", "Missing Code", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
 
+            if (code != _generatedCode)
+            {
+                errorProviderCode.SetError(CodeBox6, "Invalid verification code.");
+                MessageBox.Show("The verification code you entered is incorrect.", "Invalid Code", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                return;
+            }
+
+            using (Change_Password changePass = new Change_Password(_verifiedEmail))
+            {
+                this.Hide();
+                changePass.ShowDialog();
+                this.Close();
+            }
         }
 
         private void LinkLblSignin_LinkClicked(object sender, LinkLabelLinkClickedEventArgs e)
@@ -77,54 +140,11 @@ namespace Task_Mangement
             this.Close();
         }
 
-        private void textBox2_TextChanged(object sender, EventArgs e)
-        {
-
-        }
-
-        private void textBox3_TextChanged(object sender, EventArgs e)
-        {
-
-        }
-
-        private void button1_Click(object sender, EventArgs e)
-        {
-            string email = TxtEmail.Text.Trim();
-            errorProviderEmail.Clear();
-
-            if (string.IsNullOrWhiteSpace(email))
-            {
-                errorProviderEmail.SetError(TxtEmail, "Email address is required.");
-                MessageBox.Show("Please enter your email address first.", "alert", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                TxtEmail.Focus();
-                return;
-            }
-
-            if (!email.EndsWith("@gmail.com", StringComparison.OrdinalIgnoreCase) || email.Length <= 10)
-            {
-                errorProviderEmail.SetError(TxtEmail, "Please enter a valid Gmail address.");
-                MessageBox.Show("Please enter a valid Gmail address.", "Email Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
-                TxtEmail.Focus();
-                return;
-            }
-
-            MessageBox.Show("The verification code has been sent successfully!", "Success", MessageBoxButtons.OK, MessageBoxIcon.Information);
-
-
-
-            
-        }
-
-        private void textBox5_KeyPress(object sender, KeyPressEventArgs e)
-        {
-
-        }
-
         private void CodeBox_KeyPress(object sender, KeyPressEventArgs e)
         {
-            if(!char.IsControl(e.KeyChar) && !char.IsDigit(e.KeyChar))
+            if (!char.IsControl(e.KeyChar) && !char.IsDigit(e.KeyChar))
             {
-                e.Handled = true; 
+                e.Handled = true;
             }
         }
 
@@ -133,12 +153,8 @@ namespace Task_Mangement
             TextBox currentBox = sender as TextBox;
             if (currentBox != null && currentBox.Text.Length == 1)
             {
-                
                 errorProviderCode.SetError(CodeBox6, "");
-
-
                 TextBox[] boxes = { CodeBox1, CodeBox2, CodeBox3, CodeBox4, CodeBox5, CodeBox6 };
-
                 int currentIndex = Array.IndexOf(boxes, currentBox);
 
                 if (currentIndex >= 0 && currentIndex < boxes.Length - 1)

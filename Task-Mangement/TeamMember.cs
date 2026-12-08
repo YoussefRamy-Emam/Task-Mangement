@@ -3,6 +3,8 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 
 namespace Task_Mangement
@@ -16,6 +18,7 @@ namespace Task_Mangement
         private string projectName = "Project";
         private bool hasRoleColumn = true;
         private bool canCurrentUserManage = false;
+        private CancellationTokenSource _cts;
 
         private Button btnEditProject;
         private Panel pnlInviteContainer;
@@ -34,6 +37,15 @@ namespace Task_Mangement
             public bool IsOwner { get; set; }
         }
 
+        private class TeamLoadPayload
+        {
+            public int ActiveProjectId { get; set; }
+            public int ProjectOwnerId { get; set; }
+            public string ProjectName { get; set; } = "Project";
+            public bool HasRoleColumn { get; set; } = true;
+            public List<TeamMemberRow> Members { get; set; } = new List<TeamMemberRow>();
+        }
+
         public TeamMember() : this(0) { }
 
         public TeamMember(int projectId)
@@ -42,7 +54,7 @@ namespace Task_Mangement
             this.activeProjectId = projectId;
             InitializeComponent();
             SetupUI();
-            LoadTeamData();
+            _ = LoadTeamDataAsync();
         }
 
         private void SetupUI()
@@ -74,13 +86,15 @@ namespace Task_Mangement
                 Cursor = Cursors.Hand
             };
             btnEditProject.FlatAppearance.BorderColor = Color.FromArgb(37, 99, 235);
-            btnEditProject.Click += (s, e) =>
+            btnEditProject.Click += async (s, e) =>
             {
                 if (activeProjectId == 0) return;
-                New_Project editProjForm = new New_Project(activeProjectId);
-                if (editProjForm.ShowDialog() == DialogResult.OK)
+                using (New_Project editProjForm = new New_Project(activeProjectId))
                 {
-                    LoadTeamData();
+                    if (editProjForm.ShowDialog() == DialogResult.OK)
+                    {
+                        await LoadTeamDataAsync();
+                    }
                 }
             };
 
@@ -118,134 +132,167 @@ namespace Task_Mangement
             };
         }
 
-        private void LoadTeamData()
+        private async Task LoadTeamDataAsync()
         {
-            membersList.Clear();
-            initialMemberIds.Clear();
+            _cts?.Cancel();
+            _cts?.Dispose();
+            _cts = new CancellationTokenSource();
+            CancellationToken token = _cts.Token;
 
-            activeProjectId = projectId;
+            lblSubtitle.Text = "Loading team members...";
+            btnSave.Enabled = false;
+            btnSendInvite.Enabled = false;
+
+            int requestedProjectId = projectId;
 
             try
             {
-                using (SqlConnection conn = DbHelper.GetConnection())
+                TeamLoadPayload payload = await Task.Run(() =>
                 {
-                    conn.Open();
-
-                    using (SqlCommand colCmd = new SqlCommand("SELECT COL_LENGTH('ProjectMembers', 'Role')", conn))
+                    token.ThrowIfCancellationRequested();
+                    var result = new TeamLoadPayload
                     {
-                        object colLen = colCmd.ExecuteScalar();
-                        hasRoleColumn = colLen != null && colLen != DBNull.Value;
-                    }
+                        ActiveProjectId = requestedProjectId
+                    };
 
-                    if (activeProjectId == 0)
+                    using (SqlConnection conn = DbHelper.GetConnection())
                     {
-                        string fallbackSql = @"SELECT TOP 1 P.ProjectID 
-                                               FROM Projects P
-                                               LEFT JOIN ProjectMembers PM ON P.ProjectID = PM.ProjectID
-                                               WHERE P.OwnerID = @UID OR PM.UserID = @UID
-                                               ORDER BY P.ProjectID DESC";
-                        using (SqlCommand fbCmd = new SqlCommand(fallbackSql, conn))
+                        conn.Open();
+
+                        using (SqlCommand colCmd = new SqlCommand("SELECT COL_LENGTH('ProjectMembers', 'Role')", conn))
                         {
-                            fbCmd.Parameters.AddWithValue("@UID", DbHelper.CurrentUserID);
-                            object res = fbCmd.ExecuteScalar();
-                            if (res != null) activeProjectId = Convert.ToInt32(res);
+                            object colLen = colCmd.ExecuteScalar();
+                            result.HasRoleColumn = colLen != null && colLen != DBNull.Value;
                         }
-                    }
 
-                    if (activeProjectId == 0)
-                    {
-                        RenderMembersTable();
-                        return;
-                    }
-
-                    using (SqlCommand pCmd = new SqlCommand("SELECT ProjectName, OwnerID FROM Projects WHERE ProjectID = @PID", conn))
-                    {
-                        pCmd.Parameters.AddWithValue("@PID", activeProjectId);
-                        using (SqlDataReader pr = pCmd.ExecuteReader())
+                        if (result.ActiveProjectId == 0)
                         {
-                            if (pr.Read())
+                            string fallbackSql = @"SELECT TOP 1 P.ProjectID 
+                                                   FROM Projects P
+                                                   LEFT JOIN ProjectMembers PM ON P.ProjectID = PM.ProjectID
+                                                   WHERE P.OwnerID = @UID OR PM.UserID = @UID
+                                                   ORDER BY P.ProjectID DESC";
+                            using (SqlCommand fbCmd = new SqlCommand(fallbackSql, conn))
                             {
-                                projectName = pr["ProjectName"].ToString();
-                                projectOwnerId = Convert.ToInt32(pr["OwnerID"]);
+                                fbCmd.Parameters.AddWithValue("@UID", DbHelper.CurrentUserID);
+                                object res = fbCmd.ExecuteScalar();
+                                if (res != null) result.ActiveProjectId = Convert.ToInt32(res);
                             }
                         }
-                    }
 
-                    string ownerSql = @"
-                        SELECT U.UserID, U.FullName, U.Email, ISNULL(U.IsOnline, 0) AS IsOnline,
-                               (SELECT COUNT(*) FROM Tasks T WHERE T.ProjectID = @PID AND T.AssignedTo = U.UserID AND LOWER(T.Status) <> 'done') AS OpenTasks
-                        FROM Users U
-                        WHERE U.UserID = @OwnerID";
+                        if (result.ActiveProjectId == 0)
+                            return result;
 
-                    using (SqlCommand oCmd = new SqlCommand(ownerSql, conn))
-                    {
-                        oCmd.Parameters.AddWithValue("@PID", activeProjectId);
-                        oCmd.Parameters.AddWithValue("@OwnerID", projectOwnerId);
-                        using (SqlDataReader or = oCmd.ExecuteReader())
+                        using (SqlCommand pCmd = new SqlCommand("SELECT ProjectName, OwnerID FROM Projects WHERE ProjectID = @PID", conn))
                         {
-                            if (or.Read())
+                            pCmd.Parameters.AddWithValue("@PID", result.ActiveProjectId);
+                            using (SqlDataReader pr = pCmd.ExecuteReader())
                             {
-                                int uid = Convert.ToInt32(or["UserID"]);
-                                membersList.Add(new TeamMemberRow
+                                if (pr.Read())
                                 {
-                                    UserID = uid,
-                                    FullName = or["FullName"].ToString(),
-                                    Email = or["Email"].ToString(),
-                                    Role = "Owner",
-                                    OpenTasks = Convert.ToInt32(or["OpenTasks"]),
-                                    IsOnline = Convert.ToBoolean(or["IsOnline"]),
-                                    IsOwner = true
-                                });
-                                initialMemberIds.Add(uid);
+                                    result.ProjectName = pr["ProjectName"].ToString();
+                                    result.ProjectOwnerId = Convert.ToInt32(pr["OwnerID"]);
+                                }
                             }
                         }
-                    }
 
-                    string roleSelect = hasRoleColumn ? "ISNULL(PM.Role, 'Member') AS MemberRole," : "'Member' AS MemberRole,";
-                    string membersSql = $@"
-                        SELECT U.UserID, U.FullName, U.Email, {roleSelect} ISNULL(U.IsOnline, 0) AS IsOnline,
-                               (SELECT COUNT(*) FROM Tasks T WHERE T.ProjectID = @PID AND T.AssignedTo = U.UserID AND LOWER(T.Status) <> 'done') AS OpenTasks
-                        FROM ProjectMembers PM
-                        INNER JOIN Users U ON PM.UserID = U.UserID
-                        WHERE PM.ProjectID = @PID AND U.UserID <> @OwnerID
-                        ORDER BY U.FullName ASC";
+                        string ownerSql = @"
+                            SELECT U.UserID, U.FullName, U.Email, ISNULL(U.IsOnline, 0) AS IsOnline,
+                                   (SELECT COUNT(*) FROM Tasks T WHERE T.ProjectID = @PID AND T.AssignedTo = U.UserID AND LOWER(T.Status) <> 'done') AS OpenTasks
+                            FROM Users U
+                            WHERE U.UserID = @OwnerID";
 
-                    using (SqlCommand mCmd = new SqlCommand(membersSql, conn))
-                    {
-                        mCmd.Parameters.AddWithValue("@PID", activeProjectId);
-                        mCmd.Parameters.AddWithValue("@OwnerID", projectOwnerId);
-                        using (SqlDataReader mr = mCmd.ExecuteReader())
+                        using (SqlCommand oCmd = new SqlCommand(ownerSql, conn))
                         {
-                            while (mr.Read())
+                            oCmd.Parameters.AddWithValue("@PID", result.ActiveProjectId);
+                            oCmd.Parameters.AddWithValue("@OwnerID", result.ProjectOwnerId);
+                            using (SqlDataReader or = oCmd.ExecuteReader())
                             {
-                                int uid = Convert.ToInt32(mr["UserID"]);
-                                membersList.Add(new TeamMemberRow
+                                if (or.Read())
                                 {
-                                    UserID = uid,
-                                    FullName = mr["FullName"].ToString(),
-                                    Email = mr["Email"].ToString(),
-                                    Role = mr["MemberRole"].ToString(),
-                                    OpenTasks = Convert.ToInt32(mr["OpenTasks"]),
-                                    IsOnline = Convert.ToBoolean(mr["IsOnline"]),
-                                    IsOwner = false
-                                });
-                                initialMemberIds.Add(uid);
+                                    result.Members.Add(new TeamMemberRow
+                                    {
+                                        UserID = Convert.ToInt32(or["UserID"]),
+                                        FullName = or["FullName"].ToString(),
+                                        Email = or["Email"].ToString(),
+                                        Role = "Owner",
+                                        OpenTasks = Convert.ToInt32(or["OpenTasks"]),
+                                        IsOnline = Convert.ToBoolean(or["IsOnline"]),
+                                        IsOwner = true
+                                    });
+                                }
+                            }
+                        }
+
+                        string roleSelect = result.HasRoleColumn ? "ISNULL(PM.Role, 'Member') AS MemberRole," : "'Member' AS MemberRole,";
+                        string membersSql = $@"
+                            SELECT U.UserID, U.FullName, U.Email, {roleSelect} ISNULL(U.IsOnline, 0) AS IsOnline,
+                                   (SELECT COUNT(*) FROM Tasks T WHERE T.ProjectID = @PID AND T.AssignedTo = U.UserID AND LOWER(T.Status) <> 'done') AS OpenTasks
+                            FROM ProjectMembers PM
+                            INNER JOIN Users U ON PM.UserID = U.UserID
+                            WHERE PM.ProjectID = @PID AND U.UserID <> @OwnerID
+                            ORDER BY U.FullName ASC";
+
+                        using (SqlCommand mCmd = new SqlCommand(membersSql, conn))
+                        {
+                            mCmd.Parameters.AddWithValue("@PID", result.ActiveProjectId);
+                            mCmd.Parameters.AddWithValue("@OwnerID", result.ProjectOwnerId);
+                            using (SqlDataReader mr = mCmd.ExecuteReader())
+                            {
+                                while (mr.Read())
+                                {
+                                    result.Members.Add(new TeamMemberRow
+                                    {
+                                        UserID = Convert.ToInt32(mr["UserID"]),
+                                        FullName = mr["FullName"].ToString(),
+                                        Email = mr["Email"].ToString(),
+                                        Role = mr["MemberRole"].ToString(),
+                                        OpenTasks = Convert.ToInt32(mr["OpenTasks"]),
+                                        IsOnline = Convert.ToBoolean(mr["IsOnline"]),
+                                        IsOwner = false
+                                    });
+                                }
                             }
                         }
                     }
-                }
+
+                    return result;
+                }, token);
+
+                if (token.IsCancellationRequested || this.IsDisposed) return;
+
+                activeProjectId = payload.ActiveProjectId;
+                projectOwnerId = payload.ProjectOwnerId;
+                projectName = payload.ProjectName;
+                hasRoleColumn = payload.HasRoleColumn;
+
+                membersList.Clear();
+                initialMemberIds.Clear();
+                membersList.AddRange(payload.Members);
+                foreach (var m in membersList)
+                    initialMemberIds.Add(m.UserID);
+
+                var currentUserEntry = membersList.FirstOrDefault(m => m.UserID == DbHelper.CurrentUserID);
+                canCurrentUserManage = (projectOwnerId == DbHelper.CurrentUserID) ||
+                                       (currentUserEntry != null && currentUserEntry.Role.Equals("Admin", StringComparison.OrdinalIgnoreCase));
+
+                ApplyRolePermissions();
+                RenderMembersTable();
             }
+            catch (OperationCanceledException) { }
             catch (SqlException ex)
             {
-                MessageBox.Show("Error loading team members: " + ex.Message, "Database Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                if (!this.IsDisposed)
+                    MessageBox.Show("Error loading team members: " + ex.Message, "Database Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
-
-            var currentUserEntry = membersList.FirstOrDefault(m => m.UserID == DbHelper.CurrentUserID);
-            canCurrentUserManage = (projectOwnerId == DbHelper.CurrentUserID) ||
-                                   (currentUserEntry != null && currentUserEntry.Role.Equals("Admin", StringComparison.OrdinalIgnoreCase));
-
-            ApplyRolePermissions();
-            RenderMembersTable();
+            finally
+            {
+                if (!this.IsDisposed)
+                {
+                    btnSave.Enabled = true;
+                    btnSendInvite.Enabled = true;
+                }
+            }
         }
 
         private void ApplyRolePermissions()
@@ -266,11 +313,11 @@ namespace Task_Mangement
         {
             if (tblMembers.ColumnStyles.Count >= 5)
             {
-                tblMembers.ColumnStyles[0] = new ColumnStyle(SizeType.Percent, 36F); // Member
-                tblMembers.ColumnStyles[1] = new ColumnStyle(SizeType.Percent, 17F); // Role
-                tblMembers.ColumnStyles[2] = new ColumnStyle(SizeType.Percent, 21F); // Open tasks
-                tblMembers.ColumnStyles[3] = new ColumnStyle(SizeType.Percent, 15F); // Status
-                tblMembers.ColumnStyles[4] = new ColumnStyle(SizeType.Percent, 11F); // Action
+                tblMembers.ColumnStyles[0] = new ColumnStyle(SizeType.Percent, 36F);
+                tblMembers.ColumnStyles[1] = new ColumnStyle(SizeType.Percent, 17F);
+                tblMembers.ColumnStyles[2] = new ColumnStyle(SizeType.Percent, 21F);
+                tblMembers.ColumnStyles[3] = new ColumnStyle(SizeType.Percent, 15F);
+                tblMembers.ColumnStyles[4] = new ColumnStyle(SizeType.Percent, 11F);
             }
         }
 
@@ -311,7 +358,6 @@ namespace Task_Mangement
                 int rowIndex = i + 1;
                 bool canOpenMemberTasks = canCurrentUserManage && m.OpenTasks > 0;
 
-                // العمود 0: الأفاتار + الاسم + الإيميل
                 Panel pnlMember = new Panel
                 {
                     BackColor = Color.White,
@@ -372,7 +418,6 @@ namespace Task_Mangement
                     pnlMember.MouseLeave += (s, e) => pnlMember.BackColor = Color.White;
                 }
 
-                // العمود 1: الـ Role
                 Panel pnlRole = new Panel
                 {
                     BackColor = Color.White,
@@ -436,7 +481,6 @@ namespace Task_Mangement
                     pnlRole.Controls.Add(cmbMemberRole);
                 }
 
-                // العمود 2: Open tasks (غير قابل للضغط إذا كان 0)
                 Label lblTasks = new Label
                 {
                     BackColor = Color.White,
@@ -454,7 +498,6 @@ namespace Task_Mangement
                     lblTasks.Click += (s, e) => OpenMemberTasksEditor(m);
                 }
 
-                // العمود 3: Status
                 Panel pnlStatus = new Panel
                 {
                     BackColor = Color.White,
@@ -478,7 +521,6 @@ namespace Task_Mangement
                 pnlStatus.Controls.Add(pnlDot);
                 pnlStatus.Controls.Add(lblStatus);
 
-                // العمود 4: زرار Remove
                 Control actionCtrl;
                 if (m.IsOwner || !canCurrentUserManage)
                 {
@@ -529,7 +571,7 @@ namespace Task_Mangement
             tblMembers.ResumeLayout();
         }
 
-        private void OpenMemberTasksEditor(TeamMemberRow member)
+        private async void OpenMemberTasksEditor(TeamMemberRow member)
         {
             if (activeProjectId == 0 || !canCurrentUserManage || member.OpenTasks <= 0) return;
 
@@ -540,11 +582,11 @@ namespace Task_Mangement
             using (MemberTasksDialog dlg = new MemberTasksDialog(activeProjectId, projectName, member.UserID, member.FullName, teamOptions))
             {
                 dlg.ShowDialog(this);
-                LoadTeamData();
+                await LoadTeamDataAsync();
             }
         }
 
-        private void btnSendInvite_Click(object sender, EventArgs e)
+        private async void btnSendInvite_Click(object sender, EventArgs e)
         {
             if (!canCurrentUserManage) return;
 
@@ -558,52 +600,62 @@ namespace Task_Mangement
                 return;
             }
 
+            string selectedRole = cmbInviteRole.SelectedItem?.ToString() ?? "Member";
+            btnSendInvite.Enabled = false;
+            string originalText = btnSendInvite.Text;
+            btnSendInvite.Text = "Searching...";
+
             try
             {
-                using (SqlConnection conn = DbHelper.GetConnection())
+                TeamMemberRow foundUser = await Task.Run(() =>
                 {
-                    string query = @"SELECT TOP 1 UserID, FullName, Email, ISNULL(IsOnline, 0) AS IsOnline
-                                     FROM Users
-                                     WHERE LOWER(Email) = LOWER(@Input) OR LOWER(Username) = LOWER(@Input)";
-
-                    using (SqlCommand cmd = new SqlCommand(query, conn))
+                    using (SqlConnection conn = DbHelper.GetConnection())
                     {
-                        cmd.Parameters.AddWithValue("@Input", inviteInput);
-                        conn.Open();
+                        string query = @"SELECT TOP 1 UserID, FullName, Email, ISNULL(IsOnline, 0) AS IsOnline
+                                         FROM Users
+                                         WHERE LOWER(Email) = LOWER(@Input) OR LOWER(Username) = LOWER(@Input)";
 
-                        using (SqlDataReader r = cmd.ExecuteReader())
+                        using (SqlCommand cmd = new SqlCommand(query, conn))
                         {
-                            if (!r.Read())
+                            cmd.Parameters.AddWithValue("@Input", inviteInput);
+                            conn.Open();
+
+                            using (SqlDataReader r = cmd.ExecuteReader())
                             {
-                                errorProviderInvite.SetError(txtInviteEmail, "No registered user found with this email.");
-                                txtInviteEmail.Focus();
-                                return;
+                                if (r.Read())
+                                {
+                                    return new TeamMemberRow
+                                    {
+                                        UserID = Convert.ToInt32(r["UserID"]),
+                                        FullName = r["FullName"].ToString(),
+                                        Email = r["Email"].ToString(),
+                                        Role = selectedRole,
+                                        OpenTasks = 0,
+                                        IsOnline = Convert.ToBoolean(r["IsOnline"]),
+                                        IsOwner = false
+                                    };
+                                }
                             }
-
-                            int uid = Convert.ToInt32(r["UserID"]);
-                            if (membersList.Any(m => m.UserID == uid))
-                            {
-                                errorProviderInvite.SetError(txtInviteEmail, "This user is already a member of this project.");
-                                txtInviteEmail.Focus();
-                                return;
-                            }
-
-                            string selectedRole = cmbInviteRole.SelectedItem?.ToString() ?? "Member";
-
-                            membersList.Add(new TeamMemberRow
-                            {
-                                UserID = uid,
-                                FullName = r["FullName"].ToString(),
-                                Email = r["Email"].ToString(),
-                                Role = selectedRole,
-                                OpenTasks = 0,
-                                IsOnline = Convert.ToBoolean(r["IsOnline"]),
-                                IsOwner = false
-                            });
                         }
                     }
+                    return null;
+                });
+
+                if (foundUser == null)
+                {
+                    errorProviderInvite.SetError(txtInviteEmail, "No registered user found with this email.");
+                    txtInviteEmail.Focus();
+                    return;
                 }
 
+                if (membersList.Any(m => m.UserID == foundUser.UserID))
+                {
+                    errorProviderInvite.SetError(txtInviteEmail, "This user is already a member of this project.");
+                    txtInviteEmail.Focus();
+                    return;
+                }
+
+                membersList.Add(foundUser);
                 txtInviteEmail.Clear();
                 RenderMembersTable();
             }
@@ -611,9 +663,17 @@ namespace Task_Mangement
             {
                 MessageBox.Show("Database error: " + ex.Message, "Database Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
+            finally
+            {
+                if (!this.IsDisposed)
+                {
+                    btnSendInvite.Text = originalText;
+                    btnSendInvite.Enabled = true;
+                }
+            }
         }
 
-        private void btnSave_Click(object sender, EventArgs e)
+        private async void btnSave_Click(object sender, EventArgs e)
         {
             if (activeProjectId == 0 || !canCurrentUserManage)
             {
@@ -621,84 +681,99 @@ namespace Task_Mangement
                 return;
             }
 
-            var nonOwners = membersList.Where(m => !m.IsOwner).ToList();
+            var nonOwners = membersList
+                .Where(m => !m.IsOwner)
+                .Select(m => new TeamMemberRow { UserID = m.UserID, Role = m.Role })
+                .ToList();
+
             var currentNonOwnerIds = new HashSet<int>(nonOwners.Select(m => m.UserID));
             var addedIds = currentNonOwnerIds.Except(initialMemberIds).ToList();
             var removedIds = initialMemberIds.Except(currentNonOwnerIds).ToList();
             var existingIds = currentNonOwnerIds.Intersect(initialMemberIds).ToList();
 
+            int targetProjectId = activeProjectId;
+            string targetProjectName = projectName;
+            bool includeRole = hasRoleColumn;
+
+            btnSave.Enabled = false;
+            string originalText = btnSave.Text;
+            btnSave.Text = "Saving...";
+
             try
             {
-                using (SqlConnection conn = DbHelper.GetConnection())
+                await Task.Run(() =>
                 {
-                    conn.Open();
-                    using (SqlTransaction trans = conn.BeginTransaction())
+                    using (SqlConnection conn = DbHelper.GetConnection())
                     {
-                        try
+                        conn.Open();
+                        using (SqlTransaction trans = conn.BeginTransaction())
                         {
-                            foreach (int remId in removedIds)
+                            try
                             {
-                                using (SqlCommand delCmd = new SqlCommand("DELETE FROM ProjectMembers WHERE ProjectID = @PID AND UserID = @UID", conn, trans))
+                                foreach (int remId in removedIds)
                                 {
-                                    delCmd.Parameters.AddWithValue("@PID", activeProjectId);
-                                    delCmd.Parameters.AddWithValue("@UID", remId);
-                                    delCmd.ExecuteNonQuery();
-                                }
-                            }
-
-                            if (hasRoleColumn)
-                            {
-                                foreach (int exId in existingIds)
-                                {
-                                    var memberObj = nonOwners.First(m => m.UserID == exId);
-                                    using (SqlCommand roleCmd = new SqlCommand("UPDATE ProjectMembers SET Role = @Role WHERE ProjectID = @PID AND UserID = @UID", conn, trans))
+                                    using (SqlCommand delCmd = new SqlCommand("DELETE FROM ProjectMembers WHERE ProjectID = @PID AND UserID = @UID", conn, trans))
                                     {
-                                        roleCmd.Parameters.AddWithValue("@Role", memberObj.Role);
-                                        roleCmd.Parameters.AddWithValue("@PID", activeProjectId);
-                                        roleCmd.Parameters.AddWithValue("@UID", exId);
-                                        roleCmd.ExecuteNonQuery();
+                                        delCmd.Parameters.AddWithValue("@PID", targetProjectId);
+                                        delCmd.Parameters.AddWithValue("@UID", remId);
+                                        delCmd.ExecuteNonQuery();
                                     }
                                 }
+
+                                if (includeRole)
+                                {
+                                    foreach (int exId in existingIds)
+                                    {
+                                        var memberObj = nonOwners.First(m => m.UserID == exId);
+                                        using (SqlCommand roleCmd = new SqlCommand("UPDATE ProjectMembers SET Role = @Role WHERE ProjectID = @PID AND UserID = @UID", conn, trans))
+                                        {
+                                            roleCmd.Parameters.AddWithValue("@Role", memberObj.Role);
+                                            roleCmd.Parameters.AddWithValue("@PID", targetProjectId);
+                                            roleCmd.Parameters.AddWithValue("@UID", exId);
+                                            roleCmd.ExecuteNonQuery();
+                                        }
+                                    }
+                                }
+
+                                string senderName = string.IsNullOrWhiteSpace(DbHelper.CurrentFullName) ? "Someone" : DbHelper.CurrentFullName;
+
+                                foreach (int addId in addedIds)
+                                {
+                                    var memberObj = nonOwners.First(m => m.UserID == addId);
+                                    string insSql = includeRole
+                                        ? "INSERT INTO ProjectMembers (ProjectID, UserID, Role) VALUES (@PID, @UID, @Role)"
+                                        : "INSERT INTO ProjectMembers (ProjectID, UserID) VALUES (@PID, @UID)";
+
+                                    using (SqlCommand insCmd = new SqlCommand(insSql, conn, trans))
+                                    {
+                                        insCmd.Parameters.AddWithValue("@PID", targetProjectId);
+                                        insCmd.Parameters.AddWithValue("@UID", addId);
+                                        if (includeRole)
+                                            insCmd.Parameters.AddWithValue("@Role", memberObj.Role);
+                                        insCmd.ExecuteNonQuery();
+                                    }
+
+                                    using (SqlCommand notifCmd = new SqlCommand(@"
+                                        INSERT INTO Notifications (UserID, Title, Details, Category, IsRead, CreatedAt)
+                                        VALUES (@UID, @Title, @Details, 'Project', 0, GETDATE())", conn, trans))
+                                    {
+                                        notifCmd.Parameters.AddWithValue("@UID", addId);
+                                        notifCmd.Parameters.AddWithValue("@Title", $"{senderName} added you to a project");
+                                        notifCmd.Parameters.AddWithValue("@Details", $"You are now a {memberObj.Role} in \"{targetProjectName}\"");
+                                        notifCmd.ExecuteNonQuery();
+                                    }
+                                }
+
+                                trans.Commit();
                             }
-
-                            string senderName = string.IsNullOrWhiteSpace(DbHelper.CurrentFullName) ? "Someone" : DbHelper.CurrentFullName;
-
-                            foreach (int addId in addedIds)
+                            catch
                             {
-                                var memberObj = nonOwners.First(m => m.UserID == addId);
-                                string insSql = hasRoleColumn
-                                    ? "INSERT INTO ProjectMembers (ProjectID, UserID, Role) VALUES (@PID, @UID, @Role)"
-                                    : "INSERT INTO ProjectMembers (ProjectID, UserID) VALUES (@PID, @UID)";
-
-                                using (SqlCommand insCmd = new SqlCommand(insSql, conn, trans))
-                                {
-                                    insCmd.Parameters.AddWithValue("@PID", activeProjectId);
-                                    insCmd.Parameters.AddWithValue("@UID", addId);
-                                    if (hasRoleColumn)
-                                        insCmd.Parameters.AddWithValue("@Role", memberObj.Role);
-                                    insCmd.ExecuteNonQuery();
-                                }
-
-                                using (SqlCommand notifCmd = new SqlCommand(@"
-                                    INSERT INTO Notifications (UserID, Title, Details, Category, IsRead, CreatedAt)
-                                    VALUES (@UID, @Title, @Details, 'Project', 0, GETDATE())", conn, trans))
-                                {
-                                    notifCmd.Parameters.AddWithValue("@UID", addId);
-                                    notifCmd.Parameters.AddWithValue("@Title", $"{senderName} added you to a project");
-                                    notifCmd.Parameters.AddWithValue("@Details", $"You are now a {memberObj.Role} in \"{projectName}\"");
-                                    notifCmd.ExecuteNonQuery();
-                                }
+                                trans.Rollback();
+                                throw;
                             }
-
-                            trans.Commit();
-                        }
-                        catch
-                        {
-                            trans.Rollback();
-                            throw;
                         }
                     }
-                }
+                });
 
                 MessageBox.Show("Team members updated successfully!", "Success", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 this.DialogResult = DialogResult.OK;
@@ -708,12 +783,28 @@ namespace Task_Mangement
             {
                 MessageBox.Show("Error saving team changes: " + ex.Message, "Database Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
+            finally
+            {
+                if (!this.IsDisposed)
+                {
+                    btnSave.Text = originalText;
+                    btnSave.Enabled = true;
+                }
+            }
         }
 
         private void btnCancel_Click(object sender, EventArgs e)
         {
+            _cts?.Cancel();
             this.DialogResult = DialogResult.Cancel;
             this.Close();
+        }
+
+        protected override void OnFormClosing(FormClosingEventArgs e)
+        {
+            _cts?.Cancel();
+            _cts?.Dispose();
+            base.OnFormClosing(e);
         }
 
         private void TeamMember_Load(object sender, EventArgs e) { }
@@ -725,6 +816,7 @@ namespace Task_Mangement
             private readonly int memberId;
             private readonly string memberName;
             private readonly List<KeyValuePair<int, string>> teamMembers;
+            private CancellationTokenSource _dlgCts;
 
             private ListBox lstTasks;
             private TextBox txtTitle;
@@ -764,7 +856,7 @@ namespace Task_Mangement
                 this.teamMembers = teamMembers;
 
                 BuildDialogUI();
-                LoadMemberTasks();
+                _ = LoadMemberTasksAsync();
             }
 
             private void BuildDialogUI()
@@ -835,7 +927,7 @@ namespace Task_Mangement
 
                 Label lblP = new Label { Text = "Priority", Font = new Font("Segoe UI", 9F, FontStyle.Bold), ForeColor = Color.FromArgb(71, 85, 105), Location = new Point(231, 204), AutoSize = true };
                 cmbPriority = new ComboBox { Location = new Point(231, 224), Size = new Size(192, 28), Font = new Font("Segoe UI", 9.5F), DropDownStyle = ComboBoxStyle.DropDownList };
-                cmbPriority.Items.AddRange(new object[] { "Low", "Medium", "High" });
+                cmbPriority.Items.AddRange(new object[] { "Low", "Medium", "High", "Urgent" });
 
                 Label lblA = new Label { Text = "Assigned To", Font = new Font("Segoe UI", 9F, FontStyle.Bold), ForeColor = Color.FromArgb(71, 85, 105), Location = new Point(18, 264), AutoSize = true };
                 cmbAssignee = new ComboBox { Location = new Point(18, 284), Size = new Size(192, 28), Font = new Font("Segoe UI", 9.5F), DropDownStyle = ComboBoxStyle.DropDownList };
@@ -886,67 +978,90 @@ namespace Task_Mangement
                 this.Controls.Add(pnlEditor);
             }
 
-            private void LoadMemberTasks()
+            private async Task LoadMemberTasksAsync()
             {
-                tasks.Clear();
-                lstTasks.Items.Clear();
+                _dlgCts?.Cancel();
+                _dlgCts?.Dispose();
+                _dlgCts = new CancellationTokenSource();
+                CancellationToken token = _dlgCts.Token;
+
+                SetEditorEnabled(false);
+                lblCountInfo.Text = $"Project: {projName} · Loading tasks...";
 
                 try
                 {
-                    using (SqlConnection conn = DbHelper.GetConnection())
+                    List<TaskRecord> fetchedTasks = await Task.Run(() =>
                     {
-                        string sql = @"SELECT TaskID, Title, ISNULL(Description, '') AS Description,
-                                              ISNULL(Status, 'To Do') AS Status,
-                                              ISNULL(Priority, 'Medium') AS Priority,
-                                              Deadline, AssignedTo
-                                       FROM Tasks
-                                       WHERE ProjectID = @PID AND AssignedTo = @UID
-                                       ORDER BY Deadline ASC";
+                        token.ThrowIfCancellationRequested();
+                        var list = new List<TaskRecord>();
 
-                        using (SqlCommand cmd = new SqlCommand(sql, conn))
+                        using (SqlConnection conn = DbHelper.GetConnection())
                         {
-                            cmd.Parameters.AddWithValue("@PID", projId);
-                            cmd.Parameters.AddWithValue("@UID", memberId);
-                            conn.Open();
+                            string sql = @"SELECT TaskID, Title, ISNULL(Description, '') AS Description,
+                                                  ISNULL(Status, 'To Do') AS Status,
+                                                  ISNULL(Priority, 'Medium') AS Priority,
+                                                  Deadline, AssignedTo
+                                           FROM Tasks
+                                           WHERE ProjectID = @PID AND AssignedTo = @UID
+                                           ORDER BY Deadline ASC";
 
-                            using (SqlDataReader r = cmd.ExecuteReader())
+                            using (SqlCommand cmd = new SqlCommand(sql, conn))
                             {
-                                while (r.Read())
+                                cmd.Parameters.AddWithValue("@PID", projId);
+                                cmd.Parameters.AddWithValue("@UID", memberId);
+                                conn.Open();
+
+                                using (SqlDataReader r = cmd.ExecuteReader())
                                 {
-                                    var t = new TaskRecord
+                                    while (r.Read())
                                     {
-                                        TaskID = Convert.ToInt32(r["TaskID"]),
-                                        Title = r["Title"].ToString(),
-                                        Description = r["Description"].ToString(),
-                                        Status = r["Status"].ToString(),
-                                        Priority = r["Priority"].ToString(),
-                                        Deadline = r["Deadline"] != DBNull.Value ? Convert.ToDateTime(r["Deadline"]) : DateTime.Today,
-                                        AssignedTo = Convert.ToInt32(r["AssignedTo"])
-                                    };
-                                    tasks.Add(t);
-                                    lstTasks.Items.Add(t);
+                                        list.Add(new TaskRecord
+                                        {
+                                            TaskID = Convert.ToInt32(r["TaskID"]),
+                                            Title = r["Title"].ToString(),
+                                            Description = r["Description"].ToString(),
+                                            Status = r["Status"].ToString(),
+                                            Priority = r["Priority"].ToString(),
+                                            Deadline = r["Deadline"] != DBNull.Value ? Convert.ToDateTime(r["Deadline"]) : DateTime.Today,
+                                            AssignedTo = Convert.ToInt32(r["AssignedTo"])
+                                        });
+                                    }
                                 }
                             }
                         }
+
+                        return list;
+                    }, token);
+
+                    if (token.IsCancellationRequested || this.IsDisposed) return;
+
+                    tasks.Clear();
+                    lstTasks.Items.Clear();
+                    foreach (var t in fetchedTasks)
+                    {
+                        tasks.Add(t);
+                        lstTasks.Items.Add(t);
+                    }
+
+                    lblCountInfo.Text = $"Project: {projName} · {tasks.Count} {(tasks.Count == 1 ? "task" : "tasks")} found";
+
+                    if (lstTasks.Items.Count > 0)
+                    {
+                        lstTasks.SelectedIndex = 0;
+                        SetEditorEnabled(true);
+                    }
+                    else
+                    {
+                        txtTitle.Clear();
+                        txtDescription.Clear();
+                        SetEditorEnabled(false);
                     }
                 }
+                catch (OperationCanceledException) { }
                 catch (SqlException ex)
                 {
-                    MessageBox.Show("Error loading member tasks: " + ex.Message, "Database Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
-                }
-
-                lblCountInfo.Text = $"Project: {projName} · {tasks.Count} {(tasks.Count == 1 ? "task" : "tasks")} found";
-
-                if (lstTasks.Items.Count > 0)
-                {
-                    lstTasks.SelectedIndex = 0;
-                    SetEditorEnabled(true);
-                }
-                else
-                {
-                    txtTitle.Clear();
-                    txtDescription.Clear();
-                    SetEditorEnabled(false);
+                    if (!this.IsDisposed)
+                        MessageBox.Show("Error loading member tasks: " + ex.Message, "Database Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 }
             }
 
@@ -996,7 +1111,7 @@ namespace Task_Mangement
                 }
             }
 
-            private void BtnUpdateTask_Click(object sender, EventArgs e)
+            private async void BtnUpdateTask_Click(object sender, EventArgs e)
             {
                 if (!(lstTasks.SelectedItem is TaskRecord selected)) return;
 
@@ -1013,86 +1128,127 @@ namespace Task_Mangement
                 string newPriority = cmbPriority.SelectedItem?.ToString() ?? selected.Priority;
                 DateTime newDeadline = dtpDeadline.Value.Date;
                 int newAssigneeId = (cmbAssignee.SelectedItem is ComboItem ci) ? ci.Id : selected.AssignedTo;
+                int taskId = selected.TaskID;
+                int prevAssigneeId = selected.AssignedTo;
+
+                btnUpdateTask.Enabled = false;
+                btnDeleteTask.Enabled = false;
+                string originalText = btnUpdateTask.Text;
+                btnUpdateTask.Text = "Saving...";
 
                 try
                 {
-                    using (SqlConnection conn = DbHelper.GetConnection())
+                    await Task.Run(() =>
                     {
-                        conn.Open();
-                        string updateSql = @"UPDATE Tasks
-                                             SET Title = @Title,
-                                                 Description = @Desc,
-                                                 Status = @Status,
-                                                 Priority = @Priority,
-                                                 Deadline = @Deadline,
-                                                 AssignedTo = @AssignedTo
-                                             WHERE TaskID = @TID";
-
-                        using (SqlCommand cmd = new SqlCommand(updateSql, conn))
+                        using (SqlConnection conn = DbHelper.GetConnection())
                         {
-                            cmd.Parameters.AddWithValue("@Title", newTitle);
-                            cmd.Parameters.AddWithValue("@Desc", string.IsNullOrEmpty(newDesc) ? (object)DBNull.Value : newDesc);
-                            cmd.Parameters.AddWithValue("@Status", newStatus);
-                            cmd.Parameters.AddWithValue("@Priority", newPriority);
-                            cmd.Parameters.AddWithValue("@Deadline", newDeadline);
-                            cmd.Parameters.AddWithValue("@AssignedTo", newAssigneeId);
-                            cmd.Parameters.AddWithValue("@TID", selected.TaskID);
-                            cmd.ExecuteNonQuery();
-                        }
+                            conn.Open();
+                            string updateSql = @"UPDATE Tasks
+                                                 SET Title = @Title,
+                                                     Description = @Desc,
+                                                     Status = @Status,
+                                                     Priority = @Priority,
+                                                     Deadline = @Deadline,
+                                                     AssignedTo = @AssignedTo
+                                                 WHERE TaskID = @TID";
 
-                        if (newAssigneeId != DbHelper.CurrentUserID)
-                        {
-                            string senderName = string.IsNullOrWhiteSpace(DbHelper.CurrentFullName) ? "Project Lead" : DbHelper.CurrentFullName;
-                            string notifTitle = (newAssigneeId != selected.AssignedTo)
-                                ? $"{senderName} assigned a task to you"
-                                : $"{senderName} updated your task";
-
-                            using (SqlCommand nCmd = new SqlCommand(@"
-                                INSERT INTO Notifications (UserID, Title, Details, Category, IsRead, CreatedAt)
-                                VALUES (@UID, @Title, @Details, 'Task', 0, GETDATE())", conn))
+                            using (SqlCommand cmd = new SqlCommand(updateSql, conn))
                             {
-                                nCmd.Parameters.AddWithValue("@UID", newAssigneeId);
-                                nCmd.Parameters.AddWithValue("@Title", notifTitle);
-                                nCmd.Parameters.AddWithValue("@Details", $"\"{newTitle}\" in {projName} ({newStatus})");
-                                nCmd.ExecuteNonQuery();
+                                cmd.Parameters.AddWithValue("@Title", newTitle);
+                                cmd.Parameters.AddWithValue("@Desc", string.IsNullOrEmpty(newDesc) ? (object)DBNull.Value : newDesc);
+                                cmd.Parameters.AddWithValue("@Status", newStatus);
+                                cmd.Parameters.AddWithValue("@Priority", newPriority);
+                                cmd.Parameters.AddWithValue("@Deadline", newDeadline);
+                                cmd.Parameters.AddWithValue("@AssignedTo", newAssigneeId);
+                                cmd.Parameters.AddWithValue("@TID", taskId);
+                                cmd.ExecuteNonQuery();
+                            }
+
+                            if (newAssigneeId != DbHelper.CurrentUserID)
+                            {
+                                string senderName = string.IsNullOrWhiteSpace(DbHelper.CurrentFullName) ? "Project Lead" : DbHelper.CurrentFullName;
+                                string notifTitle = (newAssigneeId != prevAssigneeId)
+                                    ? $"{senderName} assigned a task to you"
+                                    : $"{senderName} updated your task";
+
+                                using (SqlCommand nCmd = new SqlCommand(@"
+                                    INSERT INTO Notifications (UserID, Title, Details, Category, IsRead, CreatedAt)
+                                    VALUES (@UID, @Title, @Details, 'Task', 0, GETDATE())", conn))
+                                {
+                                    nCmd.Parameters.AddWithValue("@UID", newAssigneeId);
+                                    nCmd.Parameters.AddWithValue("@Title", notifTitle);
+                                    nCmd.Parameters.AddWithValue("@Details", $"\"{newTitle}\" in {projName} ({newStatus})");
+                                    nCmd.ExecuteNonQuery();
+                                }
                             }
                         }
-                    }
+                    });
 
                     MessageBox.Show("Task updated successfully!", "Saved", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                    LoadMemberTasks();
+                    await LoadMemberTasksAsync();
                 }
                 catch (SqlException ex)
                 {
                     MessageBox.Show("Error updating task: " + ex.Message, "Database Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 }
+                finally
+                {
+                    if (!this.IsDisposed)
+                    {
+                        btnUpdateTask.Text = originalText;
+                        btnUpdateTask.Enabled = true;
+                        btnDeleteTask.Enabled = true;
+                    }
+                }
             }
 
-            private void BtnDeleteTask_Click(object sender, EventArgs e)
+            private async void BtnDeleteTask_Click(object sender, EventArgs e)
             {
                 if (!(lstTasks.SelectedItem is TaskRecord selected)) return;
 
                 if (MessageBox.Show($"Delete task \"{selected.Title}\"?", "Confirm Delete", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes)
                     return;
 
+                int taskId = selected.TaskID;
+                btnDeleteTask.Enabled = false;
+                btnUpdateTask.Enabled = false;
+
                 try
                 {
-                    using (SqlConnection conn = DbHelper.GetConnection())
+                    await Task.Run(() =>
                     {
-                        conn.Open();
-                        using (SqlCommand cmd = new SqlCommand("DELETE FROM Tasks WHERE TaskID = @TID", conn))
+                        using (SqlConnection conn = DbHelper.GetConnection())
                         {
-                            cmd.Parameters.AddWithValue("@TID", selected.TaskID);
-                            cmd.ExecuteNonQuery();
+                            conn.Open();
+                            using (SqlCommand cmd = new SqlCommand("DELETE FROM Tasks WHERE TaskID = @TID", conn))
+                            {
+                                cmd.Parameters.AddWithValue("@TID", taskId);
+                                cmd.ExecuteNonQuery();
+                            }
                         }
-                    }
+                    });
 
-                    LoadMemberTasks();
+                    await LoadMemberTasksAsync();
                 }
                 catch (SqlException ex)
                 {
                     MessageBox.Show("Error deleting task: " + ex.Message, "Database Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 }
+                finally
+                {
+                    if (!this.IsDisposed)
+                    {
+                        btnDeleteTask.Enabled = true;
+                        btnUpdateTask.Enabled = true;
+                    }
+                }
+            }
+
+            protected override void OnFormClosing(FormClosingEventArgs e)
+            {
+                _dlgCts?.Cancel();
+                _dlgCts?.Dispose();
+                base.OnFormClosing(e);
             }
 
             private class ComboItem

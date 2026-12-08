@@ -6,6 +6,8 @@ using System.Drawing.Printing;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 using System.Windows.Forms.DataVisualization.Charting;
 
@@ -15,8 +17,18 @@ namespace Task_Mangement
     {
         private readonly int projectId;
         private string projectName = "Project";
-        private List<TaskReportItem> projectTasks = new List<TaskReportItem>();
-        private List<MemberProgressItem> memberProgress = new List<MemberProgressItem>();
+        private readonly List<TaskReportItem> projectTasks = new List<TaskReportItem>();
+        private readonly List<MemberProgressItem> memberProgress = new List<MemberProgressItem>();
+
+        private readonly object _syncLock = new object();
+
+        private CancellationTokenSource _cts;
+        private bool _isBusy = false;
+
+        private ProgressBar pbAsyncReport;
+        private Label lblAsyncStatus;
+        private Button btnRefreshReport;
+        private Button btnCancelReport;
 
         private FlowLayoutPanel flpOverdue;
         private FlowLayoutPanel flpMemberProgress;
@@ -38,6 +50,12 @@ namespace Task_Mangement
             public int TotalAssigned { get; set; }
         }
 
+        private class ReportProgressInfo
+        {
+            public int Percentage { get; set; }
+            public string StatusMessage { get; set; }
+        }
+
         public ReportProjectTeam() : this(0) { }
 
         public ReportProjectTeam(int projectId)
@@ -45,8 +63,256 @@ namespace Task_Mangement
             this.projectId = projectId;
             InitializeComponent();
             SetupDynamicContainers();
+            SetupMultithreadingControls();
+            LayoutHeaderAndCards(showProgressRow: false);
+            plnReport.Resize += (s, e) => LayoutHeaderAndCards(_isBusy);
             WireExportButtons();
-            LoadReportData();
+        }
+
+        private async void ReportProjectTeam_Load(object sender, EventArgs e)
+        {
+            LayoutHeaderAndCards(showProgressRow: false);
+            // التحميل الأولي يتم بصمت بدون إظهار شريط التحميل؛ يظهر فقط عند الضغط على Refresh
+            await StartAsyncReportGeneration(showProgressUi: false);
+        }
+
+        private void SetupMultithreadingControls()
+        {
+            btnRefreshReport = new Button
+            {
+                Text = "Refresh",
+                Size = new Size(82, 34),
+                BackColor = Color.FromArgb(47, 111, 237),
+                ForeColor = Color.White,
+                FlatStyle = FlatStyle.Flat,
+                Font = new Font("Segoe UI Semibold", 9F, FontStyle.Bold),
+                Cursor = Cursors.Hand
+            };
+            btnRefreshReport.FlatAppearance.BorderSize = 0;
+            btnRefreshReport.Click += async (s, e) => await StartAsyncReportGeneration(showProgressUi: true);
+
+            btnCancelReport = new Button
+            {
+                Text = "Cancel",
+                Size = new Size(74, 34),
+                BackColor = Color.FromArgb(220, 38, 38),
+                ForeColor = Color.White,
+                FlatStyle = FlatStyle.Flat,
+                Font = new Font("Segoe UI Semibold", 9F, FontStyle.Bold),
+                Cursor = Cursors.Hand,
+                Visible = false
+            };
+            btnCancelReport.FlatAppearance.BorderSize = 0;
+            btnCancelReport.Click += (s, e) =>
+            {
+                if (_cts != null && !_cts.IsCancellationRequested)
+                {
+                    UpdateStatusSafely(pbAsyncReport.Value, "Cancelling...", Color.FromArgb(217, 119, 6));
+                    _cts.Cancel();
+                }
+            };
+
+            pbAsyncReport = new ProgressBar
+            {
+                Size = new Size(280, 12),
+                Minimum = 0,
+                Maximum = 100,
+                Value = 0,
+                Visible = false
+            };
+
+            lblAsyncStatus = new Label
+            {
+                Text = "Refreshing...",
+                Size = new Size(175, 20),
+                Font = new Font("Segoe UI Semibold", 8.8F, FontStyle.Bold),
+                ForeColor = Color.FromArgb(47, 111, 237),
+                TextAlign = ContentAlignment.MiddleLeft,
+                Visible = false
+            };
+
+            pnlHeader.Controls.Add(btnRefreshReport);
+            pnlHeader.Controls.Add(btnCancelReport);
+            pnlHeader.Controls.Add(pbAsyncReport);
+            pnlHeader.Controls.Add(lblAsyncStatus);
+        }
+
+        private void LayoutHeaderAndCards(bool showProgressRow)
+        {
+            int margin = 24;
+            int contentWidth = Math.Max(920, plnReport.ClientSize.Width - (margin * 2));
+            int headerHeight = showProgressRow ? 98 : 74;
+
+            pnlHeader.Location = new Point(margin, 16);
+            pnlHeader.Size = new Size(contentWidth, headerHeight);
+
+            int topRowY = 18;
+            int gap = 8;
+            int rightCursor = pnlHeader.Width - 16;
+
+            if (btnClose != null)
+            {
+                btnClose.Size = new Size(72, 34);
+                rightCursor -= btnClose.Width;
+                btnClose.Location = new Point(rightCursor, topRowY);
+                btnClose.BringToFront();
+                rightCursor -= gap;
+            }
+
+            if (btnCancelReport != null)
+            {
+                btnCancelReport.Visible = showProgressRow;
+                if (showProgressRow)
+                {
+                    rightCursor -= btnCancelReport.Width;
+                    btnCancelReport.Location = new Point(rightCursor, topRowY);
+                    rightCursor -= gap;
+                }
+            }
+
+            if (btnRefreshReport != null)
+            {
+                rightCursor -= btnRefreshReport.Width;
+                btnRefreshReport.Location = new Point(rightCursor, topRowY);
+                rightCursor -= gap;
+            }
+
+            if (btnExportExcel != null)
+            {
+                btnExportExcel.Size = new Size(102, 34);
+                rightCursor -= btnExportExcel.Width;
+                btnExportExcel.Location = new Point(rightCursor, topRowY);
+                rightCursor -= gap;
+            }
+
+            if (btnExportPdf != null)
+            {
+                btnExportPdf.Size = new Size(96, 34);
+                rightCursor -= btnExportPdf.Width;
+                btnExportPdf.Location = new Point(rightCursor, topRowY);
+                rightCursor -= gap;
+            }
+
+            if (btnExportCsv != null)
+            {
+                btnExportCsv.Size = new Size(96, 34);
+                rightCursor -= btnExportCsv.Width;
+                btnExportCsv.Location = new Point(rightCursor, topRowY);
+            }
+
+            if (lblAsyncStatus != null && pbAsyncReport != null)
+            {
+                pbAsyncReport.Visible = showProgressRow;
+                lblAsyncStatus.Visible = showProgressRow;
+
+                if (showProgressRow)
+                {
+                    int statusRightEdge = pnlHeader.Width - 16;
+                    lblAsyncStatus.Size = new Size(165, 20);
+                    lblAsyncStatus.Location = new Point(statusRightEdge - lblAsyncStatus.Width, 62);
+
+                    int barWidth = Math.Max(180, (statusRightEdge - lblAsyncStatus.Width - 12) - btnExportCsv.Left);
+                    pbAsyncReport.Size = new Size(barWidth, 12);
+                    pbAsyncReport.Location = new Point(lblAsyncStatus.Left - pbAsyncReport.Width - 10, 66);
+                }
+            }
+
+            int topCardsY = pnlHeader.Bottom + 16;
+            int cardGap = 20;
+            int cardWidth = (contentWidth - cardGap) / 2;
+
+            pnlCardStatus.Location = new Point(margin, topCardsY);
+            pnlCardStatus.Size = new Size(cardWidth, 290);
+
+            pnlCardPriority.Location = new Point(margin + cardWidth + cardGap, topCardsY);
+            pnlCardPriority.Size = new Size(cardWidth, 290);
+
+            int bottomCardsY = topCardsY + 290 + 18;
+            panel1.Location = new Point(margin, bottomCardsY);
+            panel1.Size = new Size(cardWidth, 320);
+
+            pnlCardCompleted.Location = new Point(margin + cardWidth + cardGap, bottomCardsY);
+            pnlCardCompleted.Size = new Size(cardWidth, 320);
+
+            // فك الـ Dock وإجبار الدائرة على البقاء في النصف الأيسر فقط بعيداً تماماً عن الكلام
+            int chartSide = 195;
+            if (chart1 != null)
+            {
+                chart1.Dock = DockStyle.None;
+                chart1.Anchor = AnchorStyles.Top | AnchorStyles.Left;
+                chart1.Location = new Point(20, 56);
+                chart1.Size = new Size(chartSide, chartSide);
+                chart1.Legends.Clear();
+
+                if (chart1.ChartAreas.Count > 0)
+                {
+                    chart1.ChartAreas[0].Position = new ElementPosition(0, 0, 100, 100);
+                    chart1.ChartAreas[0].InnerPlotPosition = new ElementPosition(5, 5, 90, 90);
+                }
+            }
+
+            // وضع نصوص الـ Legend في النصف الأيمن من الكارت بمسافة واضحة بعد الدائرة
+            int legendX = chartSide + 48;
+            Label[] legendLabels = { lblLegendTodo, lblLegendDone, lblLegendProgress };
+            int[] legendYs = { 98, 140, 182 };
+
+            for (int i = 0; i < legendLabels.Length; i++)
+            {
+                if (legendLabels[i] != null)
+                {
+                    if (legendLabels[i].Parent != pnlCardStatus)
+                        pnlCardStatus.Controls.Add(legendLabels[i]);
+
+                    legendLabels[i].Anchor = AnchorStyles.Top | AnchorStyles.Left;
+                    legendLabels[i].Location = new Point(legendX, legendYs[i]);
+                    legendLabels[i].BringToFront();
+                }
+            }
+
+            if (lblCardStatusTitle != null)
+                lblCardStatusTitle.BringToFront();
+
+            // توزيع أعمدة الـ Priority وتسمياتها أسفل الأعمدة بوضوح
+            int colStep = (cardWidth - 60) / 4;
+            int firstColX = 42;
+            Panel[] bars = { pnlBarUrgent, pnlBarHigh, pnlBarMed, pnlBarLow };
+            Label[] vals = { lblValUrgent, lblValHigh, lblValMed, lblValLow };
+            Label[] tags = { lblTagUrgent, lblTagHigh, lblTagMed, lblTagLow };
+            string[] tagNames = { "Urgent", "High", "Medium", "Low" };
+
+            for (int i = 0; i < 4; i++)
+            {
+                int cx = firstColX + (i * colStep);
+                if (bars[i] != null)
+                {
+                    bars[i].Width = 38;
+                    bars[i].Left = cx;
+                }
+                if (vals[i] != null)
+                {
+                    vals[i].Width = 38;
+                    vals[i].Left = cx;
+                    vals[i].TextAlign = ContentAlignment.MiddleCenter;
+                }
+                if (tags[i] != null)
+                {
+                    tags[i].Text = tagNames[i];
+                    tags[i].AutoSize = false;
+                    tags[i].Width = 64;
+                    tags[i].Height = 22;
+                    tags[i].Left = cx - 13;
+                    tags[i].Top = 242;
+                    tags[i].TextAlign = ContentAlignment.MiddleCenter;
+                    tags[i].Visible = true;
+                    tags[i].BringToFront();
+                }
+            }
+
+            label1.Top = panel1.Height - 28;
+            if (flpOverdue != null)
+                flpOverdue.Size = new Size(panel1.Width - 32, panel1.Height - 90);
+            if (flpMemberProgress != null)
+                flpMemberProgress.Size = new Size(pnlCardCompleted.Width - 30, pnlCardCompleted.Height - 70);
         }
 
         private void SetupDynamicContainers()
@@ -55,19 +321,13 @@ namespace Task_Mangement
             this.WindowState = FormWindowState.Maximized;
             plnReport.AutoScroll = true;
 
-            // تكبير ارتفاع الكارتين اللي تحت وتثبيت جملة عدد المهام المتأخرة في الأسفل
-            panel1.Height = 335;
-            pnlCardCompleted.Height = 335;
-            label1.Top = panel1.Height - 30;
-
-            // 1. تجهيز حاوية ديناميكية للمهام المتأخرة (panel1)
             panel3.Visible = false;
             panel2.Visible = false;
 
             flpOverdue = new FlowLayoutPanel
             {
                 Location = new Point(16, 52),
-                Size = new Size(panel1.Width - 32, panel1.Height - 92),
+                Size = new Size(panel1.Width - 32, panel1.Height - 90),
                 AutoScroll = true,
                 FlowDirection = FlowDirection.TopDown,
                 WrapContents = false,
@@ -75,7 +335,6 @@ namespace Task_Mangement
             };
             panel1.Controls.Add(flpOverdue);
 
-            // 2. تجهيز حاوية ديناميكية لإنجاز الأعضاء (pnlCardCompleted)
             Control[] staticMemberControls = {
                 lblSara, pbSara, lblSaraCount,
                 lblMona, pbMona, lblMonaCount,
@@ -101,67 +360,167 @@ namespace Task_Mangement
 
         private void WireExportButtons()
         {
-            btnExportCsv.Click += (s, e) => ExportReportFile("csv");
-            btnExportExcel.Click += (s, e) => ExportReportFile("xls");
+            btnExportCsv.Click += async (s, e) => await ExportReportFileAsync("csv");
+            btnExportExcel.Click += async (s, e) => await ExportReportFileAsync("xls");
             btnExportPdf.Click += (s, e) => ExportToPdfPrint();
         }
 
-        private void LoadReportData()
+        private void UpdateStatusSafely(int percentage, string message, Color? textColor = null)
         {
-            int targetProjectId = projectId;
-            projectTasks.Clear();
-            memberProgress.Clear();
+            if (this.IsDisposed || !this.IsHandleCreated) return;
+
+            if (this.InvokeRequired)
+            {
+                this.Invoke(new Action(() => UpdateStatusSafely(percentage, message, textColor)));
+                return;
+            }
+
+            pbAsyncReport.Value = Math.Min(100, Math.Max(0, percentage));
+            lblAsyncStatus.Text = message;
+            if (textColor.HasValue)
+                lblAsyncStatus.ForeColor = textColor.Value;
+        }
+
+        private void SetControlsBusyState(bool busy, bool showProgressUi)
+        {
+            _isBusy = busy;
+            btnRefreshReport.Enabled = !busy;
+            btnExportCsv.Enabled = !busy;
+            btnExportExcel.Enabled = !busy;
+            btnExportPdf.Enabled = !busy;
+            LayoutHeaderAndCards(showProgressRow: busy && showProgressUi);
+        }
+
+        private async Task StartAsyncReportGeneration(bool showProgressUi)
+        {
+            if (_isBusy) return;
+
+            _cts?.Dispose();
+            _cts = new CancellationTokenSource();
+            CancellationToken token = _cts.Token;
+
+            SetControlsBusyState(true, showProgressUi);
+            if (showProgressUi)
+                UpdateStatusSafely(15, "Refreshing (15%)...", Color.FromArgb(47, 111, 237));
+
+            IProgress<ReportProgressInfo> progress = new Progress<ReportProgressInfo>(info =>
+            {
+                if (showProgressUi)
+                    UpdateStatusSafely(info.Percentage, info.StatusMessage, Color.FromArgb(47, 111, 237));
+            });
 
             try
             {
-                using (SqlConnection conn = DbHelper.GetConnection())
+                await Task.Run(() => FetchAndProcessReportWorker(progress, token, simulateSteps: showProgressUi), token);
+
+                RenderAllChartsAndCards();
+                if (showProgressUi)
                 {
-                    conn.Open();
+                    UpdateStatusSafely(100, "Completed (100%)", Color.FromArgb(22, 163, 74));
+                    await Task.Delay(500);
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                MessageBox.Show("Report refresh was cancelled.", "Operation Cancelled", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+            catch (SqlException ex)
+            {
+                MessageBox.Show("Database error while generating report: " + ex.Message, "Database Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show("Error generating report: " + ex.Message, "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+            finally
+            {
+                SetControlsBusyState(false, false);
+            }
+        }
 
-                    // لو اتفتح من غير ID صريح، هات أول مشروع للمستخدم الحالي
-                    if (targetProjectId == 0)
+        private void FetchAndProcessReportWorker(IProgress<ReportProgressInfo> progress, CancellationToken token, bool simulateSteps)
+        {
+            token.ThrowIfCancellationRequested();
+
+            int targetProjectId = projectId;
+            var tempTasks = new List<TaskReportItem>();
+            var tempMembers = new List<MemberProgressItem>();
+            string resolvedProjectName = "Project";
+
+            progress?.Report(new ReportProgressInfo { Percentage = 30, StatusMessage = "Connecting (30%)..." });
+            if (simulateSteps) Thread.Sleep(250);
+            token.ThrowIfCancellationRequested();
+
+            using (SqlConnection conn = DbHelper.GetConnection())
+            {
+                conn.Open();
+
+                if (targetProjectId == 0)
+                {
+                    string fbSql = @"SELECT TOP 1 P.ProjectID 
+                                     FROM Projects P
+                                     LEFT JOIN ProjectMembers PM ON P.ProjectID = PM.ProjectID
+                                     WHERE P.OwnerID = @UID OR PM.UserID = @UID
+                                     ORDER BY P.ProjectID DESC";
+                    using (SqlCommand fbCmd = new SqlCommand(fbSql, conn))
                     {
-                        string fbSql = @"SELECT TOP 1 P.ProjectID 
-                                         FROM Projects P
-                                         LEFT JOIN ProjectMembers PM ON P.ProjectID = PM.ProjectID
-                                         WHERE P.OwnerID = @UID OR PM.UserID = @UID
-                                         ORDER BY P.ProjectID DESC";
-                        using (SqlCommand fbCmd = new SqlCommand(fbSql, conn))
-                        {
-                            fbCmd.Parameters.AddWithValue("@UID", DbHelper.CurrentUserID);
-                            object res = fbCmd.ExecuteScalar();
-                            if (res != null) targetProjectId = Convert.ToInt32(res);
-                        }
+                        fbCmd.Parameters.AddWithValue("@UID", DbHelper.CurrentUserID);
+                        object res = fbCmd.ExecuteScalar();
+                        if (res != null) targetProjectId = Convert.ToInt32(res);
                     }
+                }
 
-                    if (targetProjectId == 0) return;
-
-                    // 1. اسم المشروع
-                    using (SqlCommand pCmd = new SqlCommand("SELECT ProjectName FROM Projects WHERE ProjectID = @PID", conn))
+                if (targetProjectId == 0)
+                {
+                    lock (_syncLock)
                     {
-                        pCmd.Parameters.AddWithValue("@PID", targetProjectId);
-                        object res = pCmd.ExecuteScalar();
-                        if (res != null) projectName = res.ToString();
+                        projectTasks.Clear();
+                        memberProgress.Clear();
                     }
+                    return;
+                }
 
-                    // 2. جلب كل مهام المشروع مع اسم الشخص المكلف
-                    string tasksSql = @"
-                        SELECT T.TaskID, T.Title, ISNULL(T.Status, 'To Do') AS Status,
-                               ISNULL(T.Priority, 'Medium') AS Priority, T.Deadline,
-                               ISNULL(U.FullName, 'Unassigned') AS AssigneeName
-                        FROM Tasks T
-                        LEFT JOIN Users U ON T.AssignedTo = U.UserID
-                        WHERE T.ProjectID = @PID
-                        ORDER BY T.Deadline ASC";
+                token.ThrowIfCancellationRequested();
+                progress?.Report(new ReportProgressInfo { Percentage = 65, StatusMessage = "Loading data (65%)..." });
+                if (simulateSteps) Thread.Sleep(250);
+                token.ThrowIfCancellationRequested();
 
-                    using (SqlCommand tCmd = new SqlCommand(tasksSql, conn))
+                string batchSql = @"
+                    SELECT ProjectName FROM Projects WHERE ProjectID = @PID;
+
+                    SELECT T.TaskID, T.Title, ISNULL(T.Status, 'To Do') AS Status,
+                           ISNULL(T.Priority, 'Medium') AS Priority, T.Deadline,
+                           ISNULL(U.FullName, 'Unassigned') AS AssigneeName
+                    FROM Tasks T
+                    LEFT JOIN Users U ON T.AssignedTo = U.UserID
+                    WHERE T.ProjectID = @PID
+                    ORDER BY T.Deadline ASC;
+
+                    SELECT U.FullName,
+                           (SELECT COUNT(*) FROM Tasks T WHERE T.ProjectID = @PID AND T.AssignedTo = U.UserID AND LOWER(T.Status) = 'done') AS CompletedCount,
+                           (SELECT COUNT(*) FROM Tasks T WHERE T.ProjectID = @PID AND T.AssignedTo = U.UserID) AS TotalAssigned
+                    FROM Users U
+                    WHERE U.UserID IN (
+                        SELECT OwnerID FROM Projects WHERE ProjectID = @PID
+                        UNION
+                        SELECT UserID FROM ProjectMembers WHERE ProjectID = @PID
+                    )
+                    ORDER BY CompletedCount DESC, U.FullName ASC;";
+
+                using (SqlCommand cmd = new SqlCommand(batchSql, conn))
+                {
+                    cmd.Parameters.AddWithValue("@PID", targetProjectId);
+                    using (SqlDataReader r = cmd.ExecuteReader())
                     {
-                        tCmd.Parameters.AddWithValue("@PID", targetProjectId);
-                        using (SqlDataReader r = tCmd.ExecuteReader())
+                        if (r.Read() && r["ProjectName"] != DBNull.Value)
+                            resolvedProjectName = r["ProjectName"].ToString();
+
+                        if (r.NextResult())
                         {
                             while (r.Read())
                             {
-                                projectTasks.Add(new TaskReportItem
+                                token.ThrowIfCancellationRequested();
+                                tempTasks.Add(new TaskReportItem
                                 {
                                     TaskID = Convert.ToInt32(r["TaskID"]),
                                     Title = r["Title"].ToString(),
@@ -172,29 +531,13 @@ namespace Task_Mangement
                                 });
                             }
                         }
-                    }
 
-                    // 3. جلب إحصائيات إنجاز كل عضو في المشروع
-                    string membersSql = @"
-                        SELECT U.FullName,
-                               (SELECT COUNT(*) FROM Tasks T WHERE T.ProjectID = @PID AND T.AssignedTo = U.UserID AND LOWER(T.Status) = 'done') AS CompletedCount,
-                               (SELECT COUNT(*) FROM Tasks T WHERE T.ProjectID = @PID AND T.AssignedTo = U.UserID) AS TotalAssigned
-                        FROM Users U
-                        WHERE U.UserID IN (
-                            SELECT OwnerID FROM Projects WHERE ProjectID = @PID
-                            UNION
-                            SELECT UserID FROM ProjectMembers WHERE ProjectID = @PID
-                        )
-                        ORDER BY CompletedCount DESC, U.FullName ASC";
-
-                    using (SqlCommand mCmd = new SqlCommand(membersSql, conn))
-                    {
-                        mCmd.Parameters.AddWithValue("@PID", targetProjectId);
-                        using (SqlDataReader r = mCmd.ExecuteReader())
+                        if (r.NextResult())
                         {
                             while (r.Read())
                             {
-                                memberProgress.Add(new MemberProgressItem
+                                token.ThrowIfCancellationRequested();
+                                tempMembers.Add(new MemberProgressItem
                                 {
                                     FullName = r["FullName"].ToString(),
                                     CompletedCount = Convert.ToInt32(r["CompletedCount"]),
@@ -205,32 +548,50 @@ namespace Task_Mangement
                     }
                 }
             }
-            catch (SqlException ex)
+
+            token.ThrowIfCancellationRequested();
+
+            lock (_syncLock)
             {
-                MessageBox.Show("Error loading project report: " + ex.Message, "Database Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                projectName = resolvedProjectName;
+                projectTasks.Clear();
+                projectTasks.AddRange(tempTasks);
+
+                memberProgress.Clear();
+                memberProgress.AddRange(tempMembers);
             }
 
-            RenderAllChartsAndCards();
+            progress?.Report(new ReportProgressInfo { Percentage = 95, StatusMessage = "Rendering (95%)..." });
         }
 
         private void RenderAllChartsAndCards()
         {
-            int total = projectTasks.Count;
-            lblReportsSubtitle.Text = $"{projectName} · {total} {(total == 1 ? "task" : "tasks")} · as of {DateTime.Now:MMM d yyyy}";
+            List<TaskReportItem> tasksSnapshot;
+            List<MemberProgressItem> membersSnapshot;
+            string currentProjectName;
 
-            RenderStatusDoughnutChart();
-            RenderPriorityBars();
-            RenderOverdueTasks();
-            RenderCompletedPerPerson();
+            lock (_syncLock)
+            {
+                tasksSnapshot = projectTasks.ToList();
+                membersSnapshot = memberProgress.ToList();
+                currentProjectName = projectName;
+            }
+
+            int total = tasksSnapshot.Count;
+            lblReportsSubtitle.Text = $"{currentProjectName} · {total} {(total == 1 ? "task" : "tasks")} · as of {DateTime.Now:MMM d yyyy}";
+
+            RenderStatusDoughnutChart(tasksSnapshot);
+            RenderPriorityBars(tasksSnapshot);
+            RenderOverdueTasks(tasksSnapshot);
+            RenderCompletedPerPerson(membersSnapshot);
         }
 
-        // الكارت 1: Tasks by status (Doughnut Chart + Legends)
-        private void RenderStatusDoughnutChart()
+        private void RenderStatusDoughnutChart(List<TaskReportItem> tasks)
         {
-            int total = projectTasks.Count;
-            int todoCount = projectTasks.Count(t => t.Status.Equals("To Do", StringComparison.OrdinalIgnoreCase) || t.Status.Equals("Todo", StringComparison.OrdinalIgnoreCase));
-            int progressCount = projectTasks.Count(t => t.Status.Equals("In Progress", StringComparison.OrdinalIgnoreCase));
-            int doneCount = projectTasks.Count(t => t.Status.Equals("Done", StringComparison.OrdinalIgnoreCase));
+            int total = tasks.Count;
+            int todoCount = tasks.Count(t => t.Status.Equals("To Do", StringComparison.OrdinalIgnoreCase) || t.Status.Equals("Todo", StringComparison.OrdinalIgnoreCase));
+            int progressCount = tasks.Count(t => t.Status.Equals("In Progress", StringComparison.OrdinalIgnoreCase));
+            int doneCount = tasks.Count(t => t.Status.Equals("Done", StringComparison.OrdinalIgnoreCase));
 
             int todoPct = total > 0 ? (int)Math.Round((double)todoCount / total * 100) : 0;
             int donePct = total > 0 ? (int)Math.Round((double)doneCount / total * 100) : 0;
@@ -263,22 +624,16 @@ namespace Task_Mangement
                 s.Points.Add(new DataPoint(0D, progressCount) { Color = Color.FromArgb(47, 111, 237) });
         }
 
-        // الكارت 2: Tasks by priority (4 أعمدة ديناميكية الارتفاع)
-        private void RenderPriorityBars()
+        private void RenderPriorityBars(List<TaskReportItem> tasks)
         {
-            int urgent = projectTasks.Count(t => t.Priority.Equals("Urgent", StringComparison.OrdinalIgnoreCase));
-            int high = projectTasks.Count(t => t.Priority.Equals("High", StringComparison.OrdinalIgnoreCase));
-            int med = projectTasks.Count(t => t.Priority.Equals("Medium", StringComparison.OrdinalIgnoreCase));
-            int low = projectTasks.Count(t => t.Priority.Equals("Low", StringComparison.OrdinalIgnoreCase));
-
-            lblTagUrgent.Top = 238;
-            lblTagHigh.Top = 238;
-            lblTagMed.Top = 238;
-            lblTagLow.Top = 238;
+            int urgent = tasks.Count(t => t.Priority.Equals("Urgent", StringComparison.OrdinalIgnoreCase));
+            int high = tasks.Count(t => t.Priority.Equals("High", StringComparison.OrdinalIgnoreCase));
+            int med = tasks.Count(t => t.Priority.Equals("Medium", StringComparison.OrdinalIgnoreCase));
+            int low = tasks.Count(t => t.Priority.Equals("Low", StringComparison.OrdinalIgnoreCase));
 
             int maxVal = Math.Max(1, new[] { urgent, high, med, low }.Max());
             int baseBottom = 232;
-            int maxBarHeight = 155;
+            int maxBarHeight = 148;
 
             UpdateSinglePriorityBar(pnlBarUrgent, lblValUrgent, urgent, maxVal, baseBottom, maxBarHeight);
             UpdateSinglePriorityBar(pnlBarHigh, lblValHigh, high, maxVal, baseBottom, maxBarHeight);
@@ -295,13 +650,12 @@ namespace Task_Mangement
             valLabel.Top = bar.Top - valLabel.Height - 4;
         }
 
-        // الكارت 3: Overdue tasks
-        private void RenderOverdueTasks()
+        private void RenderOverdueTasks(List<TaskReportItem> tasks)
         {
             flpOverdue.SuspendLayout();
             flpOverdue.Controls.Clear();
 
-            var openTasks = projectTasks.Where(t => !t.Status.Equals("Done", StringComparison.OrdinalIgnoreCase)).ToList();
+            var openTasks = tasks.Where(t => !t.Status.Equals("Done", StringComparison.OrdinalIgnoreCase)).ToList();
             var overdueTasks = openTasks
                 .Where(t => t.Deadline.HasValue && t.Deadline.Value.Date < DateTime.Today)
                 .OrderBy(t => t.Deadline.Value)
@@ -373,16 +727,15 @@ namespace Task_Mangement
             flpOverdue.ResumeLayout();
         }
 
-        // الكارت 4: Completed tasks per person
-        private void RenderCompletedPerPerson()
+        private void RenderCompletedPerPerson(List<MemberProgressItem> members)
         {
             flpMemberProgress.SuspendLayout();
             flpMemberProgress.Controls.Clear();
 
-            int maxCompleted = Math.Max(1, memberProgress.Any() ? memberProgress.Max(m => m.CompletedCount) : 1);
+            int maxCompleted = Math.Max(1, members.Any() ? members.Max(m => m.CompletedCount) : 1);
             int rowW = flpMemberProgress.ClientSize.Width - 22;
 
-            foreach (var m in memberProgress)
+            foreach (var m in members)
             {
                 Panel row = new Panel
                 {
@@ -429,8 +782,7 @@ namespace Task_Mangement
             flpMemberProgress.ResumeLayout();
         }
 
-        // تصدير التقرير CSV أو Excel
-        private void ExportReportFile(string ext)
+        private async Task ExportReportFileAsync(string ext)
         {
             using (SaveFileDialog sfd = new SaveFileDialog())
             {
@@ -439,26 +791,53 @@ namespace Task_Mangement
 
                 if (sfd.ShowDialog() == DialogResult.OK)
                 {
-                    StringBuilder sb = new StringBuilder();
-                    sb.AppendLine($"Project Report: {projectName}");
-                    sb.AppendLine($"Generated On: {DateTime.Now:yyyy-MM-dd HH:mm}");
-                    sb.AppendLine();
-                    sb.AppendLine("Task ID,Title,Status,Priority,Assigned To,Deadline");
+                    string filePath = sfd.FileName;
+                    SetControlsBusyState(true, showProgressUi: true);
+                    UpdateStatusSafely(30, "Exporting...", Color.FromArgb(47, 111, 237));
 
-                    foreach (var t in projectTasks)
+                    try
                     {
-                        string dl = t.Deadline.HasValue ? t.Deadline.Value.ToString("yyyy-MM-dd") : "None";
-                        string safeTitle = $"\"{t.Title.Replace("\"", "\"\"")}\"";
-                        sb.AppendLine($"{t.TaskID},{safeTitle},{t.Status},{t.Priority},{t.AssigneeName},{dl}");
-                    }
+                        await Task.Run(() =>
+                        {
+                            List<TaskReportItem> snapshot;
+                            string pName;
+                            lock (_syncLock)
+                            {
+                                snapshot = projectTasks.ToList();
+                                pName = projectName;
+                            }
 
-                    File.WriteAllText(sfd.FileName, sb.ToString(), Encoding.UTF8);
-                    MessageBox.Show("Report exported successfully!", "Export Complete", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                            StringBuilder sb = new StringBuilder();
+                            sb.AppendLine($"Project Report: {pName}");
+                            sb.AppendLine($"Generated On: {DateTime.Now:yyyy-MM-dd HH:mm}");
+                            sb.AppendLine();
+                            sb.AppendLine("Task ID,Title,Status,Priority,Assigned To,Deadline");
+
+                            foreach (var t in snapshot)
+                            {
+                                string dl = t.Deadline.HasValue ? t.Deadline.Value.ToString("yyyy-MM-dd") : "None";
+                                string safeTitle = $"\"{t.Title.Replace("\"", "\"\"")}\"";
+                                sb.AppendLine($"{t.TaskID},{safeTitle},{t.Status},{t.Priority},{t.AssigneeName},{dl}");
+                            }
+
+                            File.WriteAllText(filePath, sb.ToString(), Encoding.UTF8);
+                        });
+
+                        UpdateStatusSafely(100, "Export Completed!", Color.FromArgb(22, 163, 74));
+                        MessageBox.Show("Report exported successfully!", "Export Complete", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    }
+                    catch (Exception ex)
+                    {
+                        MessageBox.Show("Failed to export file: " + ex.Message, "Export Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    }
+                    finally
+                    {
+                        SetControlsBusyState(false, false);
+                    }
                 }
             }
         }
 
-        // طباعة التقرير / حفظه كـ PDF
         private void ExportToPdfPrint()
         {
             using (PrintDocument pd = new PrintDocument())
@@ -486,9 +865,15 @@ namespace Task_Mangement
 
         private void btnClose_Click(object sender, EventArgs e)
         {
+            _cts?.Cancel();
             this.Close();
         }
 
-        private void ReportProjectTeam_Load(object sender, EventArgs e) { }
+        protected override void OnFormClosing(FormClosingEventArgs e)
+        {
+            _cts?.Cancel();
+            _cts?.Dispose();
+            base.OnFormClosing(e);
+        }
     }
 }

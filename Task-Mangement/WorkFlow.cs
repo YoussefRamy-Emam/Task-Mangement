@@ -5,6 +5,8 @@ using System.ComponentModel;
 using System.Data;
 using System.Drawing;
 using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 
 namespace Task_Mangement
@@ -14,6 +16,16 @@ namespace Task_Mangement
         private bool hasRoleColumn = true;
         private bool isLoadingFilters = false;
         private readonly HashSet<int> managedProjectIds = new HashSet<int>();
+        private readonly List<BoardTaskItem> _boardTasks = new List<BoardTaskItem>();
+        private readonly object _syncLock = new object();
+
+        private CancellationTokenSource _loadCts;
+        private bool _isLoadingBoard = false;
+
+        private Button btnRefreshBoard;
+        private Button btnCancelBoard;
+        private ProgressBar pbAsyncBoard;
+        private Label lblAsyncStatus;
 
         private class FilterOption
         {
@@ -37,40 +49,106 @@ namespace Task_Mangement
             public string AssigneeName { get; set; }
         }
 
+        private class BoardProgressInfo
+        {
+            public int Percentage { get; set; }
+            public string Message { get; set; }
+        }
+
         public WorkFlow()
         {
             InitializeComponent();
             SetupBoardUI();
-            plnWorkFlow.Resize += (s, e) => LayoutBoardColumns();
-            LoadFilterProjects();
-            LoadBoardTasks();
+            SetupMultithreadingControls();
+            LayoutBoardColumns(showProgressUi: false);
+            plnWorkFlow.Resize += (s, e) => LayoutBoardColumns(_isLoadingBoard && pbAsyncBoard.Visible);
+
+            _ = InitializeAndLoadBoardAsync();
         }
 
         private void SetupBoardUI()
         {
-            // تعديل نص الفلتر وتنسيق الـ ComboBox
             lblProjectFilter.Text = "View";
             cmbProject.DropDownStyle = ComboBoxStyle.DropDownList;
-            cmbProject.SelectedIndexChanged += (s, e) =>
+            cmbProject.SelectedIndexChanged += async (s, e) =>
             {
                 if (!isLoadingFilters)
-                    LoadBoardTasks();
+                    await LoadBoardTasksAsync(showProgressUi: false, cancelPrevious: true);
             };
 
-            // مسح الكروت الوهمية بتاعة الـ Designer
             flpTodo.Controls.Clear();
             flpProgress.Controls.Clear();
             flpDone.Controls.Clear();
 
-            // تفعيل السحب والإفلات (Drag & Drop) على الأعمدة التلاتة
             SetupDropTarget(pnlColTodo, flpTodo, "To Do");
             SetupDropTarget(pnlColProgress, flpProgress, "In Progress");
             SetupDropTarget(pnlColDone, flpDone, "Done");
-
-            LayoutBoardColumns();
         }
 
-        private void LayoutBoardColumns()
+        private void SetupMultithreadingControls()
+        {
+            btnRefreshBoard = new Button
+            {
+                Text = "Refresh",
+                Size = new Size(84, 36),
+                Top = 31,
+                BackColor = Color.FromArgb(47, 111, 237),
+                ForeColor = Color.White,
+                FlatStyle = FlatStyle.Flat,
+                Font = new Font("Segoe UI Semibold", 9.5F, FontStyle.Bold),
+                Cursor = Cursors.Hand
+            };
+            btnRefreshBoard.FlatAppearance.BorderSize = 0;
+            btnRefreshBoard.Click += async (s, e) => await LoadBoardTasksAsync(showProgressUi: true, cancelPrevious: false);
+
+            btnCancelBoard = new Button
+            {
+                Text = "Cancel",
+                Size = new Size(76, 36),
+                Top = 31,
+                BackColor = Color.FromArgb(220, 38, 38),
+                ForeColor = Color.White,
+                FlatStyle = FlatStyle.Flat,
+                Font = new Font("Segoe UI Semibold", 9.5F, FontStyle.Bold),
+                Cursor = Cursors.Hand,
+                Visible = false
+            };
+            btnCancelBoard.FlatAppearance.BorderSize = 0;
+            btnCancelBoard.Click += (s, e) =>
+            {
+                if (_loadCts != null && !_loadCts.IsCancellationRequested)
+                {
+                    UpdateStatusSafely(pbAsyncBoard.Value, "Cancelling...", Color.FromArgb(217, 119, 6));
+                    _loadCts.Cancel();
+                }
+            };
+
+            pbAsyncBoard = new ProgressBar
+            {
+                Size = new Size(190, 12),
+                Minimum = 0,
+                Maximum = 100,
+                Value = 0,
+                Visible = false
+            };
+
+            lblAsyncStatus = new Label
+            {
+                Text = "Refreshing...",
+                Size = new Size(155, 18),
+                Font = new Font("Segoe UI Semibold", 8.5F, FontStyle.Bold),
+                ForeColor = Color.FromArgb(47, 111, 237),
+                TextAlign = ContentAlignment.MiddleRight,
+                Visible = false
+            };
+
+            plnWorkFlow.Controls.Add(btnRefreshBoard);
+            plnWorkFlow.Controls.Add(btnCancelBoard);
+            plnWorkFlow.Controls.Add(pbAsyncBoard);
+            plnWorkFlow.Controls.Add(lblAsyncStatus);
+        }
+
+        private void LayoutBoardColumns(bool showProgressUi = false)
         {
             int margin = 22;
             int gap = 18;
@@ -78,13 +156,49 @@ namespace Task_Mangement
             int totalH = plnWorkFlow.ClientSize.Height;
             if (totalW <= 500 || totalH <= 300) return;
 
-            // ضبط مكان الفلتر في الهيدر على اليمين
-            cmbProject.Left = totalW - cmbProject.Width - margin;
-            lblProjectFilter.Left = cmbProject.Left - lblProjectFilter.Width - 10;
+            int rightCursor = totalW - margin;
 
-            // توزيع الأعمدة الـ 3 بالتساوي على عرض الشاشة
+            if (btnCancelBoard != null)
+            {
+                btnCancelBoard.Visible = showProgressUi;
+                if (showProgressUi)
+                {
+                    rightCursor -= btnCancelBoard.Width;
+                    btnCancelBoard.Left = rightCursor;
+                    rightCursor -= 8;
+                }
+            }
+
+            if (btnRefreshBoard != null)
+            {
+                rightCursor -= btnRefreshBoard.Width;
+                btnRefreshBoard.Left = rightCursor;
+                rightCursor -= 10;
+            }
+
+            cmbProject.Top = 31;
+            cmbProject.Width = 210;
+            rightCursor -= cmbProject.Width;
+            cmbProject.Left = rightCursor;
+
+            lblProjectFilter.Top = 34;
+            lblProjectFilter.Left = cmbProject.Left - lblProjectFilter.Width - 8;
+
+            if (pbAsyncBoard != null && lblAsyncStatus != null)
+            {
+                pbAsyncBoard.Visible = showProgressUi;
+                lblAsyncStatus.Visible = showProgressUi;
+
+                if (showProgressUi)
+                {
+                    int statusRight = totalW - margin;
+                    lblAsyncStatus.Location = new Point(statusRight - lblAsyncStatus.Width, 72);
+                    pbAsyncBoard.Location = new Point(lblAsyncStatus.Left - pbAsyncBoard.Width - 10, 75);
+                }
+            }
+
+            int colTop = showProgressUi ? 108 : 102;
             int colWidth = (totalW - (margin * 2) - (gap * 2)) / 3;
-            int colTop = 107;
             int colHeight = totalH - colTop - 22;
 
             Panel[] cols = { pnlColTodo, pnlColProgress, pnlColDone };
@@ -114,174 +228,297 @@ namespace Task_Mangement
             }
         }
 
-        private void LoadFilterProjects()
+        private void UpdateStatusSafely(int percentage, string message, Color? color = null)
+        {
+            if (this.IsDisposed || !this.IsHandleCreated) return;
+
+            if (this.InvokeRequired)
+            {
+                this.Invoke(new Action(() => UpdateStatusSafely(percentage, message, color)));
+                return;
+            }
+
+            pbAsyncBoard.Value = Math.Min(100, Math.Max(0, percentage));
+            lblAsyncStatus.Text = message;
+            if (color.HasValue)
+                lblAsyncStatus.ForeColor = color.Value;
+        }
+
+        private void SetBoardBusyState(bool busy, bool showProgressUi)
+        {
+            _isLoadingBoard = busy;
+            btnRefreshBoard.Enabled = !busy;
+            cmbProject.Enabled = !busy;
+            LayoutBoardColumns(showProgressUi: busy && showProgressUi);
+        }
+
+        private async Task InitializeAndLoadBoardAsync()
+        {
+            await LoadFilterProjectsAsync();
+            await LoadBoardTasksAsync(showProgressUi: false, cancelPrevious: true);
+        }
+
+        private async Task LoadFilterProjectsAsync()
         {
             isLoadingFilters = true;
-            cmbProject.Items.Clear();
-            managedProjectIds.Clear();
-
-            cmbProject.Items.Add(new FilterOption
-            {
-                Mode = "ALL",
-                ProjectID = 0,
-                DisplayName = "All Tasks"
-            });
-
-            cmbProject.Items.Add(new FilterOption
-            {
-                Mode = "PERSONAL",
-                ProjectID = 0,
-                DisplayName = "Personal Tasks"
-            });
 
             try
             {
-                using (SqlConnection conn = DbHelper.GetConnection())
+                var result = await Task.Run(() =>
                 {
-                    conn.Open();
+                    bool roleColExists = true;
+                    var options = new List<FilterOption>();
+                    var mgrIds = new HashSet<int>();
 
-                    using (SqlCommand colCmd = new SqlCommand("SELECT COL_LENGTH('ProjectMembers', 'Role')", conn))
+                    using (SqlConnection conn = DbHelper.GetConnection())
                     {
-                        object colLen = colCmd.ExecuteScalar();
-                        hasRoleColumn = colLen != null && colLen != DBNull.Value;
-                    }
+                        conn.Open();
 
-                    string roleCheck = hasRoleColumn
-                        ? "CASE WHEN P.OwnerID = @UID OR LOWER(ISNULL(PM.Role, '')) = 'admin' THEN 1 ELSE 0 END"
-                        : "CASE WHEN P.OwnerID = @UID THEN 1 ELSE 0 END";
-
-                    string sql = $@"
-                        SELECT DISTINCT P.ProjectID, P.ProjectName, {roleCheck} AS IsManager
-                        FROM Projects P
-                        LEFT JOIN ProjectMembers PM ON P.ProjectID = PM.ProjectID AND PM.UserID = @UID
-                        WHERE P.OwnerID = @UID OR PM.UserID = @UID
-                        ORDER BY P.ProjectName ASC";
-
-                    using (SqlCommand cmd = new SqlCommand(sql, conn))
-                    {
-                        cmd.Parameters.AddWithValue("@UID", DbHelper.CurrentUserID);
-                        using (SqlDataReader r = cmd.ExecuteReader())
+                        using (SqlCommand colCmd = new SqlCommand("SELECT COL_LENGTH('ProjectMembers', 'Role')", conn))
                         {
-                            while (r.Read())
+                            object colLen = colCmd.ExecuteScalar();
+                            roleColExists = colLen != null && colLen != DBNull.Value;
+                        }
+
+                        string roleCheck = roleColExists
+                            ? "CASE WHEN P.OwnerID = @UID OR LOWER(ISNULL(PM.Role, '')) = 'admin' THEN 1 ELSE 0 END"
+                            : "CASE WHEN P.OwnerID = @UID THEN 1 ELSE 0 END";
+
+                        string sql = $@"
+                            SELECT DISTINCT P.ProjectID, P.ProjectName, {roleCheck} AS IsManager
+                            FROM Projects P
+                            LEFT JOIN ProjectMembers PM ON P.ProjectID = PM.ProjectID AND PM.UserID = @UID
+                            WHERE P.OwnerID = @UID OR PM.UserID = @UID
+                            ORDER BY P.ProjectName ASC";
+
+                        using (SqlCommand cmd = new SqlCommand(sql, conn))
+                        {
+                            cmd.Parameters.AddWithValue("@UID", DbHelper.CurrentUserID);
+                            using (SqlDataReader r = cmd.ExecuteReader())
                             {
-                                int pid = Convert.ToInt32(r["ProjectID"]);
-                                string pname = r["ProjectName"].ToString();
-                                bool isMgr = Convert.ToInt32(r["IsManager"]) == 1;
-
-                                if (isMgr)
-                                    managedProjectIds.Add(pid);
-
-                                cmbProject.Items.Add(new FilterOption
+                                while (r.Read())
                                 {
-                                    Mode = "PROJECT",
-                                    ProjectID = pid,
-                                    DisplayName = pname,
-                                    IsManager = isMgr
-                                });
+                                    int pid = Convert.ToInt32(r["ProjectID"]);
+                                    string pname = r["ProjectName"].ToString();
+                                    bool isMgr = Convert.ToInt32(r["IsManager"]) == 1;
+
+                                    if (isMgr) mgrIds.Add(pid);
+
+                                    options.Add(new FilterOption
+                                    {
+                                        Mode = "PROJECT",
+                                        ProjectID = pid,
+                                        DisplayName = pname,
+                                        IsManager = isMgr
+                                    });
+                                }
                             }
                         }
                     }
+
+                    return (roleColExists, options, mgrIds);
+                });
+
+                if (this.IsDisposed) return;
+
+                lock (_syncLock)
+                {
+                    hasRoleColumn = result.roleColExists;
+                    managedProjectIds.Clear();
+                    foreach (int id in result.mgrIds) managedProjectIds.Add(id);
                 }
+
+                cmbProject.Items.Clear();
+                cmbProject.Items.Add(new FilterOption { Mode = "ALL", ProjectID = 0, DisplayName = "All Tasks" });
+                cmbProject.Items.Add(new FilterOption { Mode = "PERSONAL", ProjectID = 0, DisplayName = "Personal Tasks" });
+                foreach (var opt in result.options)
+                    cmbProject.Items.Add(opt);
+
+                cmbProject.SelectedIndex = 0;
             }
             catch (SqlException ex)
             {
                 MessageBox.Show("Error loading projects filter: " + ex.Message, "Database Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
-
-            cmbProject.SelectedIndex = 0;
-            isLoadingFilters = false;
+            finally
+            {
+                isLoadingFilters = false;
+            }
         }
 
-        public void LoadBoardTasks()
+        public async void LoadBoardTasks()
         {
+            await LoadBoardTasksAsync(showProgressUi: false, cancelPrevious: true);
+        }
+
+        private async Task LoadBoardTasksAsync(bool showProgressUi, bool cancelPrevious)
+        {
+            if (_isLoadingBoard && !cancelPrevious) return;
+
+            if (cancelPrevious)
+            {
+                _loadCts?.Cancel();
+            }
+
+            _loadCts?.Dispose();
+            _loadCts = new CancellationTokenSource();
+            CancellationToken token = _loadCts.Token;
+
             FilterOption selected = cmbProject.SelectedItem as FilterOption ?? new FilterOption { Mode = "ALL", DisplayName = "All Tasks" };
             UpdateHeaderSubtitle(selected);
 
-            var tasks = new List<BoardTaskItem>();
+            SetBoardBusyState(true, showProgressUi);
+            if (showProgressUi)
+                UpdateStatusSafely(20, "Refreshing (20%)...", Color.FromArgb(47, 111, 237));
+
+            IProgress<BoardProgressInfo> progress = new Progress<BoardProgressInfo>(info =>
+            {
+                if (showProgressUi)
+                    UpdateStatusSafely(info.Percentage, info.Message, Color.FromArgb(47, 111, 237));
+            });
 
             try
             {
-                using (SqlConnection conn = DbHelper.GetConnection())
+                await Task.Run(() => FetchBoardTasksWorker(selected, progress, token, simulateSteps: showProgressUi), token);
+
+                if (token.IsCancellationRequested || this.IsDisposed) return;
+
+                List<BoardTaskItem> snapshot;
+                lock (_syncLock)
                 {
-                    conn.Open();
-
-                    string adminCondition = hasRoleColumn
-                        ? "(P.OwnerID = @UID OR EXISTS (SELECT 1 FROM ProjectMembers PM2 WHERE PM2.ProjectID = T.ProjectID AND PM2.UserID = @UID AND LOWER(ISNULL(PM2.Role, '')) = 'admin'))"
-                        : "(P.OwnerID = @UID)";
-
-                    string whereClause;
-                    if (selected.Mode == "PERSONAL")
-                    {
-                        whereClause = "T.ProjectID IS NULL AND T.AssignedTo = @UID";
-                    }
-                    else if (selected.Mode == "PROJECT")
-                    {
-                        whereClause = selected.IsManager
-                            ? "T.ProjectID = @PID"
-                            : "T.ProjectID = @PID AND T.AssignedTo = @UID";
-                    }
-                    else // ALL
-                    {
-                        whereClause = $@"
-                            (T.ProjectID IS NULL AND T.AssignedTo = @UID)
-                            OR (T.ProjectID IS NOT NULL AND T.AssignedTo = @UID)
-                            OR (T.ProjectID IS NOT NULL AND {adminCondition})";
-                    }
-
-                    string sql = $@"
-                        SELECT DISTINCT
-                            T.TaskID,
-                            T.Title,
-                            ISNULL(T.Status, 'To Do') AS Status,
-                            ISNULL(T.Priority, 'Medium') AS Priority,
-                            T.Deadline,
-                            T.ProjectID,
-                            ISNULL(P.ProjectName, 'Personal') AS ProjectName,
-                            T.AssignedTo,
-                            ISNULL(U.FullName, U.Username) AS AssigneeName
-                        FROM Tasks T
-                        LEFT JOIN Projects P ON T.ProjectID = P.ProjectID
-                        LEFT JOIN Users U ON T.AssignedTo = U.UserID
-                        WHERE {whereClause}
-                        ORDER BY T.Deadline ASC, T.TaskID DESC";
-
-                    using (SqlCommand cmd = new SqlCommand(sql, conn))
-                    {
-                        cmd.Parameters.AddWithValue("@UID", DbHelper.CurrentUserID);
-                        if (selected.Mode == "PROJECT")
-                            cmd.Parameters.AddWithValue("@PID", selected.ProjectID);
-
-                        using (SqlDataReader r = cmd.ExecuteReader())
-                        {
-                            while (r.Read())
-                            {
-                                tasks.Add(new BoardTaskItem
-                                {
-                                    TaskID = Convert.ToInt32(r["TaskID"]),
-                                    Title = r["Title"].ToString(),
-                                    Status = r["Status"].ToString(),
-                                    Priority = r["Priority"].ToString(),
-                                    Deadline = r["Deadline"] != DBNull.Value ? Convert.ToDateTime(r["Deadline"]) : DateTime.Today,
-                                    ProjectID = r["ProjectID"] != DBNull.Value ? (int?)Convert.ToInt32(r["ProjectID"]) : null,
-                                    ProjectName = r["ProjectName"].ToString(),
-                                    AssignedTo = r["AssignedTo"] != DBNull.Value ? Convert.ToInt32(r["AssignedTo"]) : DbHelper.CurrentUserID,
-                                    AssigneeName = r["AssigneeName"]?.ToString() ?? "?"
-                                });
-                            }
-                        }
-                    }
+                    snapshot = _boardTasks.ToList();
                 }
+
+                RenderBoardCards(snapshot);
+
+                if (showProgressUi)
+                {
+                    UpdateStatusSafely(100, "Updated (100%)", Color.FromArgb(22, 163, 74));
+                    await Task.Delay(400);
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                if (showProgressUi)
+                    MessageBox.Show("Board refresh was cancelled.", "Cancelled", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             }
             catch (SqlException ex)
             {
                 MessageBox.Show("Error loading workflow tasks: " + ex.Message, "Database Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
+            finally
+            {
+                if (!token.IsCancellationRequested)
+                    SetBoardBusyState(false, false);
+            }
+        }
 
-            RenderBoardCards(tasks);
+        private void FetchBoardTasksWorker(FilterOption selected, IProgress<BoardProgressInfo> progress, CancellationToken token, bool simulateSteps)
+        {
+            token.ThrowIfCancellationRequested();
+            var fetched = new List<BoardTaskItem>();
+
+            progress?.Report(new BoardProgressInfo { Percentage = 50, Message = "Loading tasks (50%)..." });
+            if (simulateSteps) Thread.Sleep(200);
+            token.ThrowIfCancellationRequested();
+
+            bool roleCol;
+            lock (_syncLock)
+            {
+                roleCol = hasRoleColumn;
+            }
+
+            using (SqlConnection conn = DbHelper.GetConnection())
+            {
+                conn.Open();
+
+                string adminCondition = roleCol
+                    ? "(P.OwnerID = @UID OR EXISTS (SELECT 1 FROM ProjectMembers PM2 WHERE PM2.ProjectID = T.ProjectID AND PM2.UserID = @UID AND LOWER(ISNULL(PM2.Role, '')) = 'admin'))"
+                    : "(P.OwnerID = @UID)";
+
+                string whereClause;
+                if (selected.Mode == "PERSONAL")
+                {
+                    whereClause = "T.ProjectID IS NULL AND T.AssignedTo = @UID";
+                }
+                else if (selected.Mode == "PROJECT")
+                {
+                    whereClause = selected.IsManager
+                        ? "T.ProjectID = @PID"
+                        : "T.ProjectID = @PID AND T.AssignedTo = @UID";
+                }
+                else
+                {
+                    whereClause = $@"
+                        (T.ProjectID IS NULL AND T.AssignedTo = @UID)
+                        OR (T.ProjectID IS NOT NULL AND T.AssignedTo = @UID)
+                        OR (T.ProjectID IS NOT NULL AND {adminCondition})";
+                }
+
+                string sql = $@"
+                    SELECT DISTINCT
+                        T.TaskID,
+                        T.Title,
+                        ISNULL(T.Status, 'To Do') AS Status,
+                        ISNULL(T.Priority, 'Medium') AS Priority,
+                        T.Deadline,
+                        T.ProjectID,
+                        ISNULL(P.ProjectName, 'Personal') AS ProjectName,
+                        T.AssignedTo,
+                        ISNULL(U.FullName, U.Username) AS AssigneeName
+                    FROM Tasks T
+                    LEFT JOIN Projects P ON T.ProjectID = P.ProjectID
+                    LEFT JOIN Users U ON T.AssignedTo = U.UserID
+                    WHERE {whereClause}
+                    ORDER BY T.Deadline ASC, T.TaskID DESC";
+
+                using (SqlCommand cmd = new SqlCommand(sql, conn))
+                {
+                    cmd.Parameters.AddWithValue("@UID", DbHelper.CurrentUserID);
+                    if (selected.Mode == "PROJECT")
+                        cmd.Parameters.AddWithValue("@PID", selected.ProjectID);
+
+                    using (SqlDataReader r = cmd.ExecuteReader())
+                    {
+                        while (r.Read())
+                        {
+                            token.ThrowIfCancellationRequested();
+                            fetched.Add(new BoardTaskItem
+                            {
+                                TaskID = Convert.ToInt32(r["TaskID"]),
+                                Title = r["Title"].ToString(),
+                                Status = r["Status"].ToString(),
+                                Priority = r["Priority"].ToString(),
+                                Deadline = r["Deadline"] != DBNull.Value ? Convert.ToDateTime(r["Deadline"]) : DateTime.Today,
+                                ProjectID = r["ProjectID"] != DBNull.Value ? (int?)Convert.ToInt32(r["ProjectID"]) : null,
+                                ProjectName = r["ProjectName"].ToString(),
+                                AssignedTo = r["AssignedTo"] != DBNull.Value ? Convert.ToInt32(r["AssignedTo"]) : DbHelper.CurrentUserID,
+                                AssigneeName = r["AssigneeName"]?.ToString() ?? "?"
+                            });
+                        }
+                    }
+                }
+            }
+
+            progress?.Report(new BoardProgressInfo { Percentage = 85, Message = "Updating board (85%)..." });
+            if (simulateSteps) Thread.Sleep(150);
+            token.ThrowIfCancellationRequested();
+
+            lock (_syncLock)
+            {
+                _boardTasks.Clear();
+                _boardTasks.AddRange(fetched);
+            }
         }
 
         private void UpdateHeaderSubtitle(FilterOption selected)
         {
+            int mgrCount;
+            lock (_syncLock)
+            {
+                mgrCount = managedProjectIds.Count;
+            }
+
             if (selected.Mode == "PERSONAL")
             {
                 lblPageSub.Text = "Personal Tasks · Drag a card to change its status";
@@ -293,7 +530,7 @@ namespace Task_Mangement
             }
             else
             {
-                string scopeLabel = managedProjectIds.Count > 0 ? "All Tasks & Managed Projects" : "Personal & Project Tasks";
+                string scopeLabel = mgrCount > 0 ? "All Tasks & Managed Projects" : "Personal & Project Tasks";
                 lblPageSub.Text = $"{scopeLabel} · Drag a card to change its status";
             }
         }
@@ -351,7 +588,6 @@ namespace Task_Mangement
             bool isOverdue = !isDone && task.Deadline.Date < DateTime.Today;
             bool isPersonal = !task.ProjectID.HasValue;
 
-            // تحديد ألوان الأولوية (نفس ألوان التصميم)
             Color stripeColor, badgeBack, badgeFore;
             string prio = task.Priority.Trim();
 
@@ -373,7 +609,7 @@ namespace Task_Mangement
                 badgeBack = Color.FromArgb(220, 252, 231);
                 badgeFore = Color.FromArgb(22, 101, 52);
             }
-            else // Medium
+            else
             {
                 prio = "Medium";
                 stripeColor = Color.FromArgb(245, 158, 11);
@@ -459,7 +695,6 @@ namespace Task_Mangement
 
             LayoutCardControls(card);
 
-            // تفعيل السحب (Drag) عند الضغط بالماوس على الكارت أو أي عنصر جواه
             MouseEventHandler startDrag = (s, e) =>
             {
                 if (e.Button == MouseButtons.Left)
@@ -503,14 +738,14 @@ namespace Task_Mangement
                     e.Effect = DragDropEffects.None;
             };
 
-            DragEventHandler onDragDrop = (s, e) =>
+            DragEventHandler onDragDrop = async (s, e) =>
             {
                 if (e.Data.GetData(typeof(BoardTaskItem)) is BoardTaskItem droppedTask)
                 {
                     if (!droppedTask.Status.Equals(targetStatus, StringComparison.OrdinalIgnoreCase))
                     {
-                        UpdateTaskStatusInDb(droppedTask, targetStatus);
-                        LoadBoardTasks();
+                        await UpdateTaskStatusInDbAsync(droppedTask, targetStatus);
+                        await LoadBoardTasksAsync(showProgressUi: false, cancelPrevious: true);
                     }
                 }
             };
@@ -521,35 +756,37 @@ namespace Task_Mangement
             flp.DragDrop += onDragDrop;
         }
 
-        private void UpdateTaskStatusInDb(BoardTaskItem task, string newStatus)
+        private async Task UpdateTaskStatusInDbAsync(BoardTaskItem task, string newStatus)
         {
             try
             {
-                using (SqlConnection conn = DbHelper.GetConnection())
+                await Task.Run(() =>
                 {
-                    conn.Open();
-                    using (SqlCommand cmd = new SqlCommand("UPDATE Tasks SET Status = @Status WHERE TaskID = @TID", conn))
+                    using (SqlConnection conn = DbHelper.GetConnection())
                     {
-                        cmd.Parameters.AddWithValue("@Status", newStatus);
-                        cmd.Parameters.AddWithValue("@TID", task.TaskID);
-                        cmd.ExecuteNonQuery();
-                    }
-
-                    // إشعار العضو لو الـ Admin نقل مهمة تخصه
-                    if (task.AssignedTo != DbHelper.CurrentUserID)
-                    {
-                        string moverName = string.IsNullOrWhiteSpace(DbHelper.CurrentFullName) ? "Project Lead" : DbHelper.CurrentFullName;
-                        using (SqlCommand nCmd = new SqlCommand(@"
-                            INSERT INTO Notifications (UserID, Title, Details, Category, IsRead, CreatedAt)
-                            VALUES (@UID, @Title, @Details, 'Task', 0, GETDATE())", conn))
+                        conn.Open();
+                        using (SqlCommand cmd = new SqlCommand("UPDATE Tasks SET Status = @Status WHERE TaskID = @TID", conn))
                         {
-                            nCmd.Parameters.AddWithValue("@UID", task.AssignedTo);
-                            nCmd.Parameters.AddWithValue("@Title", $"{moverName} moved your task to {newStatus}");
-                            nCmd.Parameters.AddWithValue("@Details", $"\"{task.Title}\" in {task.ProjectName}");
-                            nCmd.ExecuteNonQuery();
+                            cmd.Parameters.AddWithValue("@Status", newStatus);
+                            cmd.Parameters.AddWithValue("@TID", task.TaskID);
+                            cmd.ExecuteNonQuery();
+                        }
+
+                        if (task.AssignedTo != DbHelper.CurrentUserID)
+                        {
+                            string moverName = string.IsNullOrWhiteSpace(DbHelper.CurrentFullName) ? "Project Lead" : DbHelper.CurrentFullName;
+                            using (SqlCommand nCmd = new SqlCommand(@"
+                                INSERT INTO Notifications (UserID, Title, Details, Category, IsRead, CreatedAt)
+                                VALUES (@UID, @Title, @Details, 'Task', 0, GETDATE())", conn))
+                            {
+                                nCmd.Parameters.AddWithValue("@UID", task.AssignedTo);
+                                nCmd.Parameters.AddWithValue("@Title", $"{moverName} moved your task to {newStatus}");
+                                nCmd.Parameters.AddWithValue("@Details", $"\"{task.Title}\" in {task.ProjectName}");
+                                nCmd.ExecuteNonQuery();
+                            }
                         }
                     }
-                }
+                });
             }
             catch (SqlException ex)
             {
@@ -659,7 +896,14 @@ namespace Task_Mangement
             {
                 plnWorkFlow.Dock = DockStyle.Fill;
             }
-            LayoutBoardColumns();
+            LayoutBoardColumns(_isLoadingBoard && pbAsyncBoard.Visible);
+        }
+
+        protected override void OnFormClosing(FormClosingEventArgs e)
+        {
+            _loadCts?.Cancel();
+            _loadCts?.Dispose();
+            base.OnFormClosing(e);
         }
 
         private void lblProjectFilter_Click(object sender, EventArgs e) { }

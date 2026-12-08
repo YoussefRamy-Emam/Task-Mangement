@@ -2,6 +2,8 @@
 using System;
 using System.ComponentModel;
 using System.Drawing;
+using System.Threading;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 
 namespace Task_Mangement
@@ -10,8 +12,20 @@ namespace Task_Mangement
     {
         private readonly int? editTaskId = null;
         private string selectedPriority = "Medium";
+        private CancellationTokenSource _cts;
+
         private const string TitlePlaceholder = "Review lecture notes";
         private const string DescPlaceholder = "Chapters 4 and 5 before the quiz";
+
+        private class TaskEditPayload
+        {
+            public string Title { get; set; }
+            public string Description { get; set; }
+            public string Priority { get; set; }
+            public string Status { get; set; }
+            public DateTime? Deadline { get; set; }
+            public bool RemindOneDayBefore { get; set; }
+        }
 
         public NewTask()
         {
@@ -24,7 +38,7 @@ namespace Task_Mangement
             this.editTaskId = taskId;
             InitializeComponent();
             SetupFormDefaults();
-            LoadTaskForEdit(taskId);
+            _ = LoadTaskForEditAsync(taskId);
         }
 
         private void SetupFormDefaults()
@@ -109,56 +123,86 @@ namespace Task_Mangement
             }
         }
 
-        private void LoadTaskForEdit(int taskId)
+        private async Task LoadTaskForEditAsync(int taskId)
         {
+            _cts?.Cancel();
+            _cts?.Dispose();
+            _cts = new CancellationTokenSource();
+            CancellationToken token = _cts.Token;
+
             this.Text = "Edit Personal Task";
             btnSave.Text = "Update";
+            btnSave.Enabled = false;
 
             try
             {
-                using (SqlConnection conn = DbHelper.GetConnection())
+                TaskEditPayload payload = await Task.Run(() =>
                 {
-                    string query = @"SELECT Title, Description, Priority, Status, Deadline, RemindOneDayBefore 
-                                     FROM Tasks 
-                                     WHERE TaskID = @TaskID";
+                    token.ThrowIfCancellationRequested();
 
-                    using (SqlCommand cmd = new SqlCommand(query, conn))
+                    using (SqlConnection conn = DbHelper.GetConnection())
                     {
-                        cmd.Parameters.AddWithValue("@TaskID", taskId);
-                        conn.Open();
+                        string query = @"SELECT Title, Description, Priority, Status, Deadline, RemindOneDayBefore 
+                                         FROM Tasks 
+                                         WHERE TaskID = @TaskID";
 
-                        using (SqlDataReader r = cmd.ExecuteReader())
+                        using (SqlCommand cmd = new SqlCommand(query, conn))
                         {
-                            if (r.Read())
+                            cmd.Parameters.AddWithValue("@TaskID", taskId);
+                            conn.Open();
+
+                            using (SqlDataReader r = cmd.ExecuteReader())
                             {
-                                txtTitle.Text = r["Title"].ToString();
-                                txtTitle.ForeColor = Color.Black;
-
-                                if (r["Description"] != DBNull.Value && !string.IsNullOrWhiteSpace(r["Description"].ToString()))
+                                if (r.Read())
                                 {
-                                    txtdescripition.Text = r["Description"].ToString();
-                                    txtdescripition.ForeColor = Color.Black;
+                                    return new TaskEditPayload
+                                    {
+                                        Title = r["Title"].ToString(),
+                                        Description = r["Description"] != DBNull.Value ? r["Description"].ToString() : "",
+                                        Priority = r["Priority"] != DBNull.Value ? r["Priority"].ToString() : "Medium",
+                                        Status = r["Status"] != DBNull.Value ? r["Status"].ToString() : "To Do",
+                                        Deadline = r["Deadline"] != DBNull.Value ? (DateTime?)Convert.ToDateTime(r["Deadline"]) : null,
+                                        RemindOneDayBefore = r["RemindOneDayBefore"] != DBNull.Value && Convert.ToBoolean(r["RemindOneDayBefore"])
+                                    };
                                 }
-
-                                string priority = r["Priority"] != DBNull.Value ? r["Priority"].ToString() : "Medium";
-                                SetPrioritySelection(priority);
-
-                                string status = r["Status"] != DBNull.Value ? r["Status"].ToString() : "To Do";
-                                int idx = cmbStatus.FindStringExact(status);
-                                if (idx >= 0) cmbStatus.SelectedIndex = idx;
-
-                                if (r["Deadline"] != DBNull.Value)
-                                    dtpDeadline.Value = Convert.ToDateTime(r["Deadline"]);
-
-                                chkRemind.Checked = r["RemindOneDayBefore"] != DBNull.Value && Convert.ToBoolean(r["RemindOneDayBefore"]);
                             }
                         }
                     }
+
+                    return null;
+                }, token);
+
+                if (token.IsCancellationRequested || this.IsDisposed || payload == null) return;
+
+                txtTitle.Text = payload.Title;
+                txtTitle.ForeColor = Color.Black;
+
+                if (!string.IsNullOrWhiteSpace(payload.Description))
+                {
+                    txtdescripition.Text = payload.Description;
+                    txtdescripition.ForeColor = Color.Black;
                 }
+
+                SetPrioritySelection(payload.Priority);
+
+                int idx = cmbStatus.FindStringExact(payload.Status);
+                if (idx >= 0) cmbStatus.SelectedIndex = idx;
+
+                if (payload.Deadline.HasValue)
+                    dtpDeadline.Value = payload.Deadline.Value;
+
+                chkRemind.Checked = payload.RemindOneDayBefore;
             }
+            catch (OperationCanceledException) { }
             catch (SqlException ex)
             {
-                MessageBox.Show("Error loading task details: " + ex.Message, "Database Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                if (!this.IsDisposed)
+                    MessageBox.Show("Error loading task details: " + ex.Message, "Database Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+            finally
+            {
+                if (!this.IsDisposed)
+                    btnSave.Enabled = true;
             }
         }
 
@@ -168,7 +212,7 @@ namespace Task_Mangement
             SetPrioritySelection(clickedBtn.Text);
         }
 
-        private void btnSave_Click(object sender, EventArgs e)
+        private async void btnSave_Click(object sender, EventArgs e)
         {
             string title = txtTitle.Text.Trim();
             if (string.IsNullOrEmpty(title) || title == TitlePlaceholder)
@@ -188,46 +232,53 @@ namespace Task_Mangement
             DateTime deadline = dtpDeadline.Value.Date;
             bool remind = chkRemind.Checked;
 
+            btnSave.Enabled = false;
+            string originalText = btnSave.Text;
+            btnSave.Text = editTaskId.HasValue ? "Updating..." : "Saving...";
+
             try
             {
-                using (SqlConnection conn = DbHelper.GetConnection())
+                await Task.Run(() =>
                 {
-                    string query;
-                    if (editTaskId.HasValue)
+                    using (SqlConnection conn = DbHelper.GetConnection())
                     {
-                        query = @"UPDATE Tasks 
-                                  SET Title = @Title,
-                                      Description = @Description,
-                                      Priority = @Priority,
-                                      Status = @Status,
-                                      Deadline = @Deadline,
-                                      RemindOneDayBefore = @Remind
-                                  WHERE TaskID = @TaskID";
-                    }
-                    else
-                    {
-                        query = @"INSERT INTO Tasks (Title, Description, Priority, Status, Deadline, RemindOneDayBefore, ProjectID, AssignedTo)
-                                  VALUES (@Title, @Description, @Priority, @Status, @Deadline, @Remind, NULL, @UserID)";
-                    }
-
-                    using (SqlCommand cmd = new SqlCommand(query, conn))
-                    {
-                        cmd.Parameters.AddWithValue("@Title", title);
-                        cmd.Parameters.AddWithValue("@Description", string.IsNullOrEmpty(description) ? (object)DBNull.Value : description);
-                        cmd.Parameters.AddWithValue("@Priority", selectedPriority);
-                        cmd.Parameters.AddWithValue("@Status", status);
-                        cmd.Parameters.AddWithValue("@Deadline", deadline);
-                        cmd.Parameters.AddWithValue("@Remind", remind);
-
+                        string query;
                         if (editTaskId.HasValue)
-                            cmd.Parameters.AddWithValue("@TaskID", editTaskId.Value);
+                        {
+                            query = @"UPDATE Tasks 
+                                      SET Title = @Title,
+                                          Description = @Description,
+                                          Priority = @Priority,
+                                          Status = @Status,
+                                          Deadline = @Deadline,
+                                          RemindOneDayBefore = @Remind
+                                      WHERE TaskID = @TaskID";
+                        }
                         else
-                            cmd.Parameters.AddWithValue("@UserID", DbHelper.CurrentUserID);
+                        {
+                            query = @"INSERT INTO Tasks (Title, Description, Priority, Status, Deadline, RemindOneDayBefore, ProjectID, AssignedTo)
+                                      VALUES (@Title, @Description, @Priority, @Status, @Deadline, @Remind, NULL, @UserID)";
+                        }
 
-                        conn.Open();
-                        cmd.ExecuteNonQuery();
+                        using (SqlCommand cmd = new SqlCommand(query, conn))
+                        {
+                            cmd.Parameters.AddWithValue("@Title", title);
+                            cmd.Parameters.AddWithValue("@Description", string.IsNullOrEmpty(description) ? (object)DBNull.Value : description);
+                            cmd.Parameters.AddWithValue("@Priority", selectedPriority);
+                            cmd.Parameters.AddWithValue("@Status", status);
+                            cmd.Parameters.AddWithValue("@Deadline", deadline);
+                            cmd.Parameters.AddWithValue("@Remind", remind);
+
+                            if (editTaskId.HasValue)
+                                cmd.Parameters.AddWithValue("@TaskID", editTaskId.Value);
+                            else
+                                cmd.Parameters.AddWithValue("@UserID", DbHelper.CurrentUserID);
+
+                            conn.Open();
+                            cmd.ExecuteNonQuery();
+                        }
                     }
-                }
+                });
 
                 string msg = editTaskId.HasValue ? "The task has been updated successfully!" : "The task has been saved successfully!";
                 MessageBox.Show(msg, "Success", MessageBoxButtons.OK, MessageBoxIcon.Information);
@@ -238,12 +289,28 @@ namespace Task_Mangement
             {
                 MessageBox.Show("Database error while saving task: " + ex.Message, "Database Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
+            finally
+            {
+                if (!this.IsDisposed)
+                {
+                    btnSave.Text = originalText;
+                    btnSave.Enabled = true;
+                }
+            }
         }
 
         private void btnCancel_Click(object sender, EventArgs e)
         {
+            _cts?.Cancel();
             this.DialogResult = DialogResult.Cancel;
             this.Close();
+        }
+
+        protected override void OnFormClosing(FormClosingEventArgs e)
+        {
+            _cts?.Cancel();
+            _cts?.Dispose();
+            base.OnFormClosing(e);
         }
 
         private void label1_Click(object sender, EventArgs e) { }

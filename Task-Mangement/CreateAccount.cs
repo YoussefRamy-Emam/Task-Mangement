@@ -1,6 +1,7 @@
 ﻿using Microsoft.Data.SqlClient;
 using System;
 using System.Drawing;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 
 namespace Task_Mangement
@@ -10,6 +11,7 @@ namespace Task_Mangement
         public CreateAccount()
         {
             InitializeComponent();
+            _ = DbHelper.PreloadUsersCacheAsync();
         }
 
         private void lblLogin_Click(object sender, EventArgs e)
@@ -31,7 +33,7 @@ namespace Task_Mangement
             }
         }
 
-        private void btnCreateAccount_Click(object sender, EventArgs e)
+        private async void btnCreateAccount_Click(object sender, EventArgs e)
         {
             ErrorCreateAcc.Clear();
             bool isValid = true;
@@ -87,60 +89,82 @@ namespace Task_Mangement
             }
 
             btnCreateAccount.Enabled = false;
-            this.Cursor = Cursors.WaitCursor;
-
-            // تكوين Username بدون مسافات لحفظه في عمود Username
             string cleanUsername = fullName.Replace(" ", "_");
 
             try
             {
-                using (SqlConnection conn = DbHelper.GetConnection())
+                // 1. التحقق الفوري من تكرار الاسم أو البريد من الذاكرة المسبقة بدون انتظار SQL
+                var (usernameExists, emailExists) = await DbHelper.CheckDuplicateUserAsync(cleanUsername, email);
+                if (usernameExists || emailExists)
                 {
-                    conn.Open();
+                    if (usernameExists)
+                        ErrorCreateAcc.SetError(txtUserName, "This username is already taken.");
+                    if (emailExists)
+                        ErrorCreateAcc.SetError(txtemail, "This email is already registered.");
 
-                    // 1. التأكد إن الإيميل أو اسم المستخدم غير مسجل مسبقاً
-                    string checkQuery = "SELECT COUNT(*) FROM Users WHERE Email = @Email OR Username = @Username";
-                    using (SqlCommand checkCmd = new SqlCommand(checkQuery, conn))
+                    MessageBox.Show("This email or username is already registered. Please use another one or log in.", "Duplicate Account", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return;
+                }
+
+                // 2. إدخال الحساب الجديد وإرجاع UserID لتحديث الذاكرة فوراً
+                int newUserId = await Task.Run(() =>
+                {
+                    using (SqlConnection conn = DbHelper.GetConnection())
                     {
-                        checkCmd.Parameters.AddWithValue("@Email", email);
-                        checkCmd.Parameters.AddWithValue("@Username", cleanUsername);
+                        conn.Open();
 
-                        int exists = Convert.ToInt32(checkCmd.ExecuteScalar());
-                        if (exists > 0)
+                        string insertQuery = @"INSERT INTO Users (FullName, Username, Email, PasswordHash, IsOnline) 
+                                               OUTPUT INSERTED.UserID
+                                               VALUES (@FullName, @Username, @Email, @PasswordHash, 0)";
+                        using (SqlCommand insertCmd = new SqlCommand(insertQuery, conn))
                         {
-                            ErrorCreateAcc.SetError(txtemail, "Email or username already exists.");
-                            MessageBox.Show("This email or username is already registered. Please use another one or log in.", "Duplicate Account", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                            return;
+                            insertCmd.Parameters.AddWithValue("@FullName", fullName);
+                            insertCmd.Parameters.AddWithValue("@Username", cleanUsername);
+                            insertCmd.Parameters.AddWithValue("@Email", email);
+                            insertCmd.Parameters.AddWithValue("@PasswordHash", password);
+
+                            object res = insertCmd.ExecuteScalar();
+                            return res != null && res != DBNull.Value ? Convert.ToInt32(res) : 0;
                         }
                     }
+                });
 
-                    // 2. إدخال المستخدم الجديد في جدول Users
-                    string insertQuery = @"INSERT INTO Users (FullName, Username, Email, PasswordHash, IsOnline) 
-                                           VALUES (@FullName, @Username, @Email, @PasswordHash, 0)";
-                    using (SqlCommand insertCmd = new SqlCommand(insertQuery, conn))
+                if (newUserId > 0)
+                {
+                    // إضافة المستخدم الجديد إلى الكاش فوراً حتى يكون تسجيل الدخول بعدها لحظياً
+                    DbHelper.AddOrUpdateCachedUser(new CachedUserRecord
                     {
-                        insertCmd.Parameters.AddWithValue("@FullName", fullName);
-                        insertCmd.Parameters.AddWithValue("@Username", cleanUsername);
-                        insertCmd.Parameters.AddWithValue("@Email", email);
-                        insertCmd.Parameters.AddWithValue("@PasswordHash", password);
+                        UserID = newUserId,
+                        FullName = fullName,
+                        Username = cleanUsername,
+                        Email = email,
+                        Password = password
+                    });
 
-                        int rowsAffected = insertCmd.ExecuteNonQuery();
-                        if (rowsAffected > 0)
-                        {
-                            MessageBox.Show("Account created successfully; please log in.", "Success", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                            this.Close();
-                        }
-                    }
+                    MessageBox.Show("Account created successfully; please log in.", "Success", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    this.Close();
                 }
             }
             catch (SqlException ex)
             {
-                MessageBox.Show("Database error while creating account: " + ex.Message, "Database Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                // معالجة احتمال وجود قيد Unique في قاعدة البيانات إن حدث تعارض متزامن
+                if (ex.Number == 2627 || ex.Number == 2601)
+                {
+                    _ = DbHelper.PreloadUsersCacheAsync(forceRefresh: true);
+                    ErrorCreateAcc.SetError(txtemail, "Email or username already exists.");
+                    MessageBox.Show("This email or username is already registered. Please use another one or log in.", "Duplicate Account", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                }
+                else
+                {
+                    MessageBox.Show("Database error while creating account: " + ex.Message, "Database Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                }
             }
             finally
             {
-                btnCreateAccount.Enabled = true;
-                this.Cursor = Cursors.Default;
+                if (!this.IsDisposed)
+                {
+                    btnCreateAccount.Enabled = true;
+                }
             }
         }
 
