@@ -21,8 +21,8 @@ namespace Task_Mangement
         private CancellationTokenSource _loadCts;
         private CancellationTokenSource _teamCts;
         private bool _isLoadingProjects = false;
+        private EventHandler<NetworkPacketEventArgs> _projectTcpHandler;
 
-        private Button btnRefreshProjects;
         private Button btnCancelLoad;
         private ProgressBar pbAsyncLoad;
         private Label lblAsyncStatus;
@@ -59,10 +59,28 @@ namespace Task_Mangement
             lblDate.Text = DateTime.Now.ToString("dddd, MMM d yyyy");
             SetupDynamicProjectsLayout();
             SetupMultithreadingControls();
+            SetupRealtimeNetworkSync();
             FixResponsiveLayout(showProgressUi: false);
             plnProject.Resize += (s, e) => FixResponsiveLayout(_isLoadingProjects && pbAsyncLoad.Visible);
 
             _ = LoadProjectsDataAsync(showProgressUi: false);
+        }
+
+        private void SetupRealtimeNetworkSync()
+        {
+            _projectTcpHandler = (s, pkt) =>
+            {
+                if (plnProject == null || plnProject.IsDisposed || !plnProject.IsHandleCreated) return;
+
+                plnProject.BeginInvoke(new Action(async () =>
+                {
+                    if (plnProject.IsDisposed) return;
+                    await LoadProjectsDataAsync(showProgressUi: false);
+                }));
+            };
+
+            NetworkClientManager.MessageReceived += _projectTcpHandler;
+            plnProject.Disposed += (s, e) => NetworkClientManager.MessageReceived -= _projectTcpHandler;
         }
 
         private void SetupDynamicProjectsLayout()
@@ -85,21 +103,6 @@ namespace Task_Mangement
 
         private void SetupMultithreadingControls()
         {
-            btnRefreshProjects = new Button
-            {
-                Text = "Refresh",
-                Size = new Size(88, 43),
-                Top = 23,
-                BackColor = Color.White,
-                ForeColor = Color.FromArgb(47, 111, 237),
-                FlatStyle = FlatStyle.Flat,
-                Font = new Font("Segoe UI", 9.8F, FontStyle.Bold),
-                Cursor = Cursors.Hand
-            };
-            btnRefreshProjects.FlatAppearance.BorderColor = Color.FromArgb(47, 111, 237);
-            btnRefreshProjects.FlatAppearance.BorderSize = 1;
-            btnRefreshProjects.Click += async (s, e) => await LoadProjectsDataAsync(showProgressUi: true);
-
             btnCancelLoad = new Button
             {
                 Text = "Cancel",
@@ -133,7 +136,7 @@ namespace Task_Mangement
 
             lblAsyncStatus = new Label
             {
-                Text = "Refreshing...",
+                Text = "Updating...",
                 Size = new Size(145, 20),
                 Font = new Font("Segoe UI Semibold", 8.8F, FontStyle.Bold),
                 ForeColor = Color.FromArgb(47, 111, 237),
@@ -141,7 +144,6 @@ namespace Task_Mangement
                 Visible = false
             };
 
-            plnProject.Controls.Add(btnRefreshProjects);
             plnProject.Controls.Add(btnCancelLoad);
             plnProject.Controls.Add(pbAsyncLoad);
             plnProject.Controls.Add(lblAsyncStatus);
@@ -163,13 +165,6 @@ namespace Task_Mangement
             rightCursor -= btnNewProject.Width;
             btnNewProject.Left = rightCursor;
             rightCursor -= 8;
-
-            if (btnRefreshProjects != null)
-            {
-                rightCursor -= btnRefreshProjects.Width;
-                btnRefreshProjects.Left = rightCursor;
-                rightCursor -= 8;
-            }
 
             if (btnCancelLoad != null)
             {
@@ -231,7 +226,6 @@ namespace Task_Mangement
         private void SetLoadingUiState(bool loading, bool showProgressUi)
         {
             _isLoadingProjects = loading;
-            btnRefreshProjects.Enabled = !loading;
             btnNewProject.Enabled = !loading;
             FixResponsiveLayout(showProgressUi: loading && showProgressUi);
         }
@@ -275,7 +269,7 @@ namespace Task_Mangement
             }
             catch (OperationCanceledException)
             {
-                MessageBox.Show("Projects refresh was cancelled.", "Cancelled", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                MessageBox.Show("Projects update was cancelled.", "Cancelled", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             }
             catch (SqlException ex)
             {
@@ -506,6 +500,7 @@ namespace Task_Mangement
                 TeamMember teamMemberForm = new TeamMember(projId);
                 teamMemberForm.ShowDialog();
                 await LoadProjectsDataAsync(showProgressUi: false);
+                await NetworkClientManager.SendEventAsync("PROJECT_ADDED", 0, "Project Updated", $"Team or details updated for \"{name}\"");
             };
 
             Button btnCardReport = new Button
@@ -651,6 +646,8 @@ namespace Task_Mangement
 
                 if (selectedProjectId == projId)
                     selectedProjectId = 0;
+
+                await NetworkClientManager.SendEventAsync("PROJECT_ADDED", 0, "Project Deleted", $"Project \"{projName}\" was removed");
 
                 MessageBox.Show($"Project \"{projName}\" and all its tasks have been deleted.", "Project Deleted", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 await LoadProjectsDataAsync(showProgressUi: false);
@@ -862,6 +859,7 @@ namespace Task_Mangement
             New_Project newProjectForm = new New_Project();
             newProjectForm.ShowDialog();
             await LoadProjectsDataAsync(showProgressUi: false);
+            await NetworkClientManager.SendEventAsync("PROJECT_ADDED", 0, "New Project Created", "A new team project has been added");
         }
 
         private async void btnEdit_Click(object sender, EventArgs e)
@@ -896,6 +894,10 @@ namespace Task_Mangement
 
         protected override void OnFormClosing(FormClosingEventArgs e)
         {
+            if (_projectTcpHandler != null)
+            {
+                NetworkClientManager.MessageReceived -= _projectTcpHandler;
+            }
             _loadCts?.Cancel();
             _loadCts?.Dispose();
             _teamCts?.Cancel();

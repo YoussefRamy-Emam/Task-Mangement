@@ -102,14 +102,36 @@ namespace Task_Mangement
                     panel6.Visible = false;
                 }
             };
+
+            // استقبال الرسائل القادمة من السيرفر عبر TCP وتحديث الواجهة بأمان (Thread-Safe)
+            EventHandler<NetworkPacketEventArgs> tcpHandler = (s, pkt) =>
+            {
+                if (plnMainDashboard == null || plnMainDashboard.IsDisposed || !plnMainDashboard.IsHandleCreated) return;
+
+                plnMainDashboard.BeginInvoke(new Action(async () =>
+                {
+                    if (plnMainDashboard.IsDisposed) return;
+
+                    ShowLiveNotificationBanner($"{pkt.SenderName}: {pkt.Title}", pkt.Details, pkt.ReceivedAt);
+                    await LoadDashboardDataAsync(includeProjectsList: false);
+
+                    if (plnMainDashboard.FindForm() is MainBarForm mainBar)
+                    {
+                        await mainBar.UpdateNotificationBadgeAsync();
+                    }
+                }));
+            };
+
+            NetworkClientManager.MessageReceived += tcpHandler;
+
             plnMainDashboard.Disposed += (s, e) =>
             {
+                NetworkClientManager.MessageReceived -= tcpHandler;
                 _liveWatcherCts?.Cancel();
                 _liveWatcherCts?.Dispose();
                 _bannerHideTimer?.Stop();
                 _bannerHideTimer?.Dispose();
             };
-
         }
 
         /// <summary>
@@ -132,6 +154,9 @@ namespace Task_Mangement
             lblMessageNotif.Text = string.IsNullOrEmpty(cleanDetails)
                 ? $"●  {cleanTitle}"
                 : $"●  {cleanTitle} - {cleanDetails}";
+
+            panel6.Location = new Point(16, 95);
+            panel6.Width = plnMainDashboard.ClientSize.Width - 32;
 
             DateTime dt = createdAt ?? DateTime.Now;
             lblTimeNotif.Text = dt.ToString("MMM dd, hh:mm tt");
@@ -316,8 +341,8 @@ namespace Task_Mangement
             tableLayoutPanel3.Anchor = AnchorStyles.Top | AnchorStyles.Left;
             tableLayoutPanel3.Location = new Point(margin, 389);
             tableLayoutPanel3.Width = w;
-            tableLayoutPanel3.MinimumSize = new Size(w, 0);
-            tableLayoutPanel3.MaximumSize = new Size(w, 0);
+            tableLayoutPanel3.MinimumSize = Size.Empty;
+            tableLayoutPanel3.MaximumSize = Size.Empty;
 
             ApplyUniformColumns(tableLayoutPanel2);
             ApplyUniformColumns(tableLayoutPanel3);
@@ -650,11 +675,15 @@ namespace Task_Mangement
 
         private void RenderTasksTable(List<DashboardTaskRow> rows)
         {
-            tableLayoutPanel3.SuspendLayout();
+            int currentWidth = tableLayoutPanel2.Width > 0 ? tableLayoutPanel2.Width : (plnMainDashboard.ClientSize.Width - 32);
+
+            tableLayoutPanel3.Visible = false;
             tableLayoutPanel3.Controls.Clear();
             tableLayoutPanel3.RowStyles.Clear();
-            tableLayoutPanel3.RowCount = rows.Count;
-            tableLayoutPanel3.AutoSize = true;
+            tableLayoutPanel3.AutoSize = false;
+            tableLayoutPanel3.Width = currentWidth;
+            tableLayoutPanel3.Height = rows.Count * 46;
+            tableLayoutPanel3.RowCount = Math.Max(1, rows.Count);
             tableLayoutPanel3.CellBorderStyle = TableLayoutPanelCellBorderStyle.Single;
             ApplyUniformColumns(tableLayoutPanel3);
 
@@ -664,7 +693,8 @@ namespace Task_Mangement
                 AddTaskRow(i, item.TaskID, item.ProjectID, item.CanManage, item.Title, item.ProjectName, item.Priority, item.Status, item.AssignedName, item.DueDate);
             }
 
-            tableLayoutPanel3.ResumeLayout(false);
+            tableLayoutPanel3.Visible = true;
+            tableLayoutPanel3.PerformLayout();
         }
 
         private void AddTaskRow(int row, int taskId, int? projectId, bool isAdminOrOwner, string title, string project, string priority, string status, string assigned, string dueDate)
@@ -788,13 +818,13 @@ namespace Task_Mangement
                             {
                                 string senderName = string.IsNullOrWhiteSpace(DbHelper.CurrentFullName) ? "A team member" : DbHelper.CurrentFullName;
                                 string notifyMembersQuery = @"INSERT INTO Notifications (UserID, Title, Details, Category, IsRead, CreatedAt)
-                                                              SELECT DISTINCT MemberID, @Title, @Details, 'Completed', 0, GETDATE()
-                                                              FROM (
-                                                                  SELECT OwnerID AS MemberID FROM Projects WHERE ProjectID = @ProjectID
-                                                                  UNION
-                                                                  SELECT UserID AS MemberID FROM ProjectMembers WHERE ProjectID = @ProjectID
-                                                              ) AllMembers
-                                                              WHERE MemberID <> @CurrentUserID";
+                                                      SELECT DISTINCT MemberID, @Title, @Details, 'Completed', 0, GETDATE()
+                                                      FROM (
+                                                          SELECT OwnerID AS MemberID FROM Projects WHERE ProjectID = @ProjectID
+                                                          UNION
+                                                          SELECT UserID AS MemberID FROM ProjectMembers WHERE ProjectID = @ProjectID
+                                                      ) AllMembers
+                                                      WHERE MemberID <> @CurrentUserID";
 
                                 using (SqlCommand notifCmd = new SqlCommand(notifyMembersQuery, conn))
                                 {
@@ -808,6 +838,13 @@ namespace Task_Mangement
                         }
                     }
                 });
+
+                await NetworkClientManager.SendEventAsync(
+                    newStatus.Equals("Done", StringComparison.OrdinalIgnoreCase) ? "TASK_COMPLETED" : "TASK_UPDATED",
+                    0,
+                    $"Task {newStatus}",
+                    $"\"{title}\" is now {newStatus}"
+                );
 
                 await LoadDashboardDataAsync(includeProjectsList: false);
             }

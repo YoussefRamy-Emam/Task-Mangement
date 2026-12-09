@@ -17,8 +17,8 @@ namespace Task_Mangement
 
         private CancellationTokenSource _loadCts;
         private bool _isLoadingNotifications = false;
+        private EventHandler<NetworkPacketEventArgs> _notifTcpHandler;
 
-        private Button btnRefreshNotif;
         private Button btnCancelNotif;
         private ProgressBar pbAsyncNotif;
         private Label lblAsyncStatus;
@@ -43,6 +43,7 @@ namespace Task_Mangement
         {
             InitializeComponent();
             SetupMultithreadingControls();
+            SetupRealtimeNetworkSync();
             FixResponsiveLayout(showProgressUi: false);
             this.Resize += (s, e) => AdjustCardsWidth(_isLoadingNotifications && pbAsyncNotif.Visible);
             flpNotifications.Resize += (s, e) => AdjustCardsWidth(_isLoadingNotifications && pbAsyncNotif.Visible);
@@ -51,23 +52,25 @@ namespace Task_Mangement
             _ = LoadNotificationsAsync("All", showProgressUi: false, cancelPrevious: true);
         }
 
+        private void SetupRealtimeNetworkSync()
+        {
+            _notifTcpHandler = (s, pkt) =>
+            {
+                if (pnlMainNotif == null || pnlMainNotif.IsDisposed || !pnlMainNotif.IsHandleCreated) return;
+
+                pnlMainNotif.BeginInvoke(new Action(async () =>
+                {
+                    if (pnlMainNotif.IsDisposed) return;
+                    await LoadNotificationsAsync(currentFilter, showProgressUi: false, cancelPrevious: true);
+                }));
+            };
+
+            NetworkClientManager.MessageReceived += _notifTcpHandler;
+            pnlMainNotif.Disposed += (s, e) => NetworkClientManager.MessageReceived -= _notifTcpHandler;
+        }
+
         private void SetupMultithreadingControls()
         {
-            btnRefreshNotif = new Button
-            {
-                Text = "Refresh",
-                Size = new Size(88, 42),
-                Top = btnClearAll.Top,
-                BackColor = Color.FromArgb(37, 99, 235),
-                ForeColor = Color.White,
-                FlatStyle = FlatStyle.Flat,
-                Font = new Font("Segoe UI Semibold", 9F, FontStyle.Bold),
-                Cursor = Cursors.Hand
-            };
-            btnRefreshNotif.FlatAppearance.BorderSize = 0;
-            btnRefreshNotif.Click += async (s, e) =>
-                await LoadNotificationsAsync(currentFilter, showProgressUi: true, cancelPrevious: false);
-
             btnCancelNotif = new Button
             {
                 Text = "Cancel",
@@ -101,7 +104,7 @@ namespace Task_Mangement
 
             lblAsyncStatus = new Label
             {
-                Text = "Refreshing...",
+                Text = "Updating...",
                 Size = new Size(155, 18),
                 Font = new Font("Segoe UI Semibold", 8.5F, FontStyle.Bold),
                 ForeColor = Color.FromArgb(37, 99, 235),
@@ -109,7 +112,6 @@ namespace Task_Mangement
                 Visible = false
             };
 
-            pnlMainNotif.Controls.Add(btnRefreshNotif);
             pnlMainNotif.Controls.Add(btnCancelNotif);
             pnlMainNotif.Controls.Add(pbAsyncNotif);
             pnlMainNotif.Controls.Add(lblAsyncStatus);
@@ -162,12 +164,6 @@ namespace Task_Mangement
             cursor = btnClearAll.Left - 10;
 
             btnMarkAllRead.Left = cursor - btnMarkAllRead.Width;
-            cursor = btnMarkAllRead.Left - 10;
-
-            if (btnRefreshNotif != null)
-            {
-                btnRefreshNotif.Left = cursor - btnRefreshNotif.Width;
-            }
 
             if (pbAsyncNotif != null && lblAsyncStatus != null)
             {
@@ -245,7 +241,6 @@ namespace Task_Mangement
         private void SetLoadingUiState(bool loading, bool showProgressUi)
         {
             _isLoadingNotifications = loading;
-            btnRefreshNotif.Enabled = !loading;
             btnMarkAllRead.Enabled = !loading;
             btnClearAll.Enabled = !loading;
             AdjustCardsWidth(loading && showProgressUi);
@@ -282,7 +277,7 @@ namespace Task_Mangement
 
             SetLoadingUiState(true, showProgressUi);
             if (showProgressUi)
-                UpdateStatusSafely(20, "Refreshing (20%)...", Color.FromArgb(37, 99, 235));
+                UpdateStatusSafely(20, "Updating (20%)...", Color.FromArgb(37, 99, 235));
 
             IProgress<NotifProgressInfo> progress = new Progress<NotifProgressInfo>(info =>
             {
@@ -322,7 +317,7 @@ namespace Task_Mangement
             catch (OperationCanceledException)
             {
                 if (showProgressUi)
-                    MessageBox.Show("Notifications refresh was cancelled.", "Cancelled", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    MessageBox.Show("Notifications update was cancelled.", "Cancelled", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             }
             catch (SqlException ex)
             {
@@ -716,6 +711,10 @@ namespace Task_Mangement
 
         protected override void OnFormClosing(FormClosingEventArgs e)
         {
+            if (_notifTcpHandler != null)
+            {
+                NetworkClientManager.MessageReceived -= _notifTcpHandler;
+            }
             _loadCts?.Cancel();
             _loadCts?.Dispose();
             base.OnFormClosing(e);

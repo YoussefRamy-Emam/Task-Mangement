@@ -462,27 +462,39 @@ namespace Task_Mangement
 
                                 cmd.ExecuteNonQuery();
                             }
+                        }
 
-                            if (assignedUserId != DbHelper.CurrentUserID)
+                        // إدراج إشعار في قاعدة البيانات في حالتي الإضافة أو التعديل وإسناد المهمة لعضو آخر
+                        if (assignedUserId != DbHelper.CurrentUserID)
+                        {
+                            string senderName = string.IsNullOrWhiteSpace(DbHelper.CurrentFullName) ? "Someone" : DbHelper.CurrentFullName;
+                            string notifTitle = editTaskId.HasValue
+                                ? $"{senderName} assigned/updated a task for you"
+                                : $"{senderName} assigned you a task";
+                            string notifDetails = $"\"{title}\" · {selectedPriority} priority · due {deadline:MMM d}";
+
+                            string insertNotifQuery = @"INSERT INTO Notifications (UserID, Title, Details, Category, IsRead, CreatedAt)
+                                                        VALUES (@UserID, @Title, @Details, 'Assigned', 0, GETDATE())";
+
+                            using (SqlCommand notifCmd = new SqlCommand(insertNotifQuery, conn))
                             {
-                                string senderName = string.IsNullOrWhiteSpace(DbHelper.CurrentFullName) ? "Someone" : DbHelper.CurrentFullName;
-                                string notifTitle = $"{senderName} assigned you a task";
-                                string notifDetails = $"\"{title}\" · {selectedPriority} priority · due {deadline:MMM d}";
-
-                                string insertNotifQuery = @"INSERT INTO Notifications (UserID, Title, Details, Category, IsRead, CreatedAt)
-                                                            VALUES (@UserID, @Title, @Details, 'Assigned', 0, GETDATE())";
-
-                                using (SqlCommand notifCmd = new SqlCommand(insertNotifQuery, conn))
-                                {
-                                    notifCmd.Parameters.AddWithValue("@UserID", assignedUserId);
-                                    notifCmd.Parameters.AddWithValue("@Title", notifTitle);
-                                    notifCmd.Parameters.AddWithValue("@Details", notifDetails);
-                                    notifCmd.ExecuteNonQuery();
-                                }
+                                notifCmd.Parameters.AddWithValue("@UserID", assignedUserId);
+                                notifCmd.Parameters.AddWithValue("@Title", notifTitle);
+                                notifCmd.Parameters.AddWithValue("@Details", notifDetails);
+                                notifCmd.ExecuteNonQuery();
                             }
                         }
                     }
                 });
+
+                // بث التحديث لحظياً عبر TCP للسيرفر وباقي الفريق (في حالتي الإنشاء والتعديل)
+                string actionLabel = editTaskId.HasValue ? "Task Updated / Reassigned" : "New Task Assigned";
+                await NetworkClientManager.SendEventAsync(
+                    "TASK_ASSIGNED",
+                    0,
+                    actionLabel,
+                    $"\"{title}\" ({selectedPriority} priority · due {deadline:MMM d})"
+                );
 
                 string successMsg = editTaskId.HasValue
                     ? "The project task has been updated successfully!"

@@ -20,10 +20,10 @@ namespace Task_Mangement
 
         private CancellationTokenSource _cts;
         private bool _isBusy = false;
+        private EventHandler<NetworkPacketEventArgs> _reportTcpHandler;
 
         private ProgressBar pbAsyncReport;
         private Label lblAsyncStatus;
-        private Button btnRefreshReport;
         private Button btnCancelReport;
 
         private FlowLayoutPanel flpOverdue;
@@ -49,12 +49,29 @@ namespace Task_Mangement
             InitializeComponent();
             SetupDynamicLayout();
             SetupMultithreadingControls();
+            SetupRealtimeNetworkSync();
             LayoutHeaderAndCards(showProgressRow: false);
-            plnReport.Resize += (s, e) => LayoutHeaderAndCards(_isBusy);
+            plnReport.Resize += (s, e) => LayoutHeaderAndCards(_isBusy && pbAsyncReport.Visible);
             WireExportButtons();
 
-            // بدء التحميل في الخلفية فوراً سواء فُتحت الشاشة مستقلة أو داخل MainBarForm
             _ = StartAsyncReportGeneration(showProgressUi: false);
+        }
+
+        private void SetupRealtimeNetworkSync()
+        {
+            _reportTcpHandler = (s, pkt) =>
+            {
+                if (plnReport == null || plnReport.IsDisposed || !plnReport.IsHandleCreated) return;
+
+                plnReport.BeginInvoke(new Action(async () =>
+                {
+                    if (plnReport.IsDisposed) return;
+                    await StartAsyncReportGeneration(showProgressUi: false);
+                }));
+            };
+
+            NetworkClientManager.MessageReceived += _reportTcpHandler;
+            plnReport.Disposed += (s, e) => NetworkClientManager.MessageReceived -= _reportTcpHandler;
         }
 
         private void SetupDynamicLayout()
@@ -78,19 +95,6 @@ namespace Task_Mangement
 
         private void SetupMultithreadingControls()
         {
-            btnRefreshReport = new Button
-            {
-                Text = "Refresh",
-                Size = new Size(84, 34),
-                BackColor = Color.FromArgb(47, 111, 237),
-                ForeColor = Color.White,
-                FlatStyle = FlatStyle.Flat,
-                Font = new Font("Segoe UI Semibold", 9F, FontStyle.Bold),
-                Cursor = Cursors.Hand
-            };
-            btnRefreshReport.FlatAppearance.BorderSize = 0;
-            btnRefreshReport.Click += async (s, e) => await StartAsyncReportGeneration(showProgressUi: true);
-
             btnCancelReport = new Button
             {
                 Text = "Cancel",
@@ -123,7 +127,7 @@ namespace Task_Mangement
 
             lblAsyncStatus = new Label
             {
-                Text = "Refreshing...",
+                Text = "Updating...",
                 Size = new Size(175, 20),
                 Font = new Font("Segoe UI Semibold", 8.8F, FontStyle.Bold),
                 ForeColor = Color.FromArgb(47, 111, 237),
@@ -131,7 +135,6 @@ namespace Task_Mangement
                 Visible = false
             };
 
-            pnlHeader.Controls.Add(btnRefreshReport);
             pnlHeader.Controls.Add(btnCancelReport);
             pnlHeader.Controls.Add(pbAsyncReport);
             pnlHeader.Controls.Add(lblAsyncStatus);
@@ -159,13 +162,6 @@ namespace Task_Mangement
                     btnCancelReport.Location = new Point(rightCursor, topRowY);
                     rightCursor -= gap;
                 }
-            }
-
-            if (btnRefreshReport != null)
-            {
-                rightCursor -= btnRefreshReport.Width;
-                btnRefreshReport.Location = new Point(rightCursor, topRowY);
-                rightCursor -= gap;
             }
 
             if (btnExportExcel != null)
@@ -218,7 +214,6 @@ namespace Task_Mangement
             pnlCardPriority.Location = new Point(margin + cardWidth + cardGap, topCardsY);
             pnlCardPriority.Size = new Size(cardWidth, 290);
 
-            // فك Dock.Fill عن chart1 ووضع الدائرة في النصف الأيسر والكلام بجانبها في النصف الأيمن
             int chartSide = 195;
             if (chart1 != null)
             {
@@ -255,7 +250,6 @@ namespace Task_Mangement
             if (lblCardStatusTitle != null)
                 lblCardStatusTitle.BringToFront();
 
-            // توزيع أعمدة Priority وتسمياتها أسفل الأعمدة
             int colStep = (cardWidth - 60) / 4;
             int firstColX = 42;
             Panel[] bars = { pnlBarUrgent, pnlBarHigh, pnlBarMed, pnlBarLow };
@@ -291,7 +285,6 @@ namespace Task_Mangement
                 }
             }
 
-            // كارت Overdue tasks العريض أسفل الكارتين
             int bottomCardY = topCardsY + 290 + 18;
             pnlCardOverdue.Location = new Point(margin, bottomCardY);
             pnlCardOverdue.Size = new Size(contentWidth, 315);
@@ -329,7 +322,6 @@ namespace Task_Mangement
         private void SetControlsBusyState(bool busy, bool showProgressUi)
         {
             _isBusy = busy;
-            btnRefreshReport.Enabled = !busy;
             btnExportCsv.Enabled = !busy;
             btnExportExcel.Enabled = !busy;
             btnExportPdf.Enabled = !busy;
@@ -351,7 +343,7 @@ namespace Task_Mangement
 
             SetControlsBusyState(true, showProgressUi);
             if (showProgressUi)
-                UpdateStatusSafely(15, "Refreshing (15%)...", Color.FromArgb(47, 111, 237));
+                UpdateStatusSafely(15, "Updating (15%)...", Color.FromArgb(47, 111, 237));
 
             IProgress<ReportProgressInfo> progress = new Progress<ReportProgressInfo>(info =>
             {
@@ -374,7 +366,8 @@ namespace Task_Mangement
             }
             catch (OperationCanceledException)
             {
-                MessageBox.Show("Report refresh was cancelled.", "Operation Cancelled", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                if (showProgressUi)
+                    MessageBox.Show("Report update was cancelled.", "Operation Cancelled", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             }
             catch (SqlException ex)
             {
@@ -690,11 +683,15 @@ namespace Task_Mangement
             {
                 plnReport.Dock = DockStyle.Fill;
             }
-            LayoutHeaderAndCards(_isBusy);
+            LayoutHeaderAndCards(_isBusy && pbAsyncReport.Visible);
         }
 
         protected override void OnFormClosing(FormClosingEventArgs e)
         {
+            if (_reportTcpHandler != null)
+            {
+                NetworkClientManager.MessageReceived -= _reportTcpHandler;
+            }
             _cts?.Cancel();
             _cts?.Dispose();
             base.OnFormClosing(e);

@@ -21,8 +21,8 @@ namespace Task_Mangement
 
         private CancellationTokenSource _loadCts;
         private bool _isLoadingBoard = false;
+        private EventHandler<NetworkPacketEventArgs> _workflowTcpHandler;
 
-        private Button btnRefreshBoard;
         private Button btnCancelBoard;
         private ProgressBar pbAsyncBoard;
         private Label lblAsyncStatus;
@@ -60,10 +60,28 @@ namespace Task_Mangement
             InitializeComponent();
             SetupBoardUI();
             SetupMultithreadingControls();
+            SetupRealtimeNetworkSync();
             LayoutBoardColumns(showProgressUi: false);
             plnWorkFlow.Resize += (s, e) => LayoutBoardColumns(_isLoadingBoard && pbAsyncBoard.Visible);
 
             _ = InitializeAndLoadBoardAsync();
+        }
+
+        private void SetupRealtimeNetworkSync()
+        {
+            _workflowTcpHandler = (s, pkt) =>
+            {
+                if (plnWorkFlow == null || plnWorkFlow.IsDisposed || !plnWorkFlow.IsHandleCreated) return;
+
+                plnWorkFlow.BeginInvoke(new Action(async () =>
+                {
+                    if (plnWorkFlow.IsDisposed) return;
+                    await LoadBoardTasksAsync(showProgressUi: false, cancelPrevious: true);
+                }));
+            };
+
+            NetworkClientManager.MessageReceived += _workflowTcpHandler;
+            plnWorkFlow.Disposed += (s, e) => NetworkClientManager.MessageReceived -= _workflowTcpHandler;
         }
 
         private void SetupBoardUI()
@@ -87,20 +105,6 @@ namespace Task_Mangement
 
         private void SetupMultithreadingControls()
         {
-            btnRefreshBoard = new Button
-            {
-                Text = "Refresh",
-                Size = new Size(84, 36),
-                Top = 31,
-                BackColor = Color.FromArgb(47, 111, 237),
-                ForeColor = Color.White,
-                FlatStyle = FlatStyle.Flat,
-                Font = new Font("Segoe UI Semibold", 9.5F, FontStyle.Bold),
-                Cursor = Cursors.Hand
-            };
-            btnRefreshBoard.FlatAppearance.BorderSize = 0;
-            btnRefreshBoard.Click += async (s, e) => await LoadBoardTasksAsync(showProgressUi: true, cancelPrevious: false);
-
             btnCancelBoard = new Button
             {
                 Text = "Cancel",
@@ -134,7 +138,7 @@ namespace Task_Mangement
 
             lblAsyncStatus = new Label
             {
-                Text = "Refreshing...",
+                Text = "Updating...",
                 Size = new Size(155, 18),
                 Font = new Font("Segoe UI Semibold", 8.5F, FontStyle.Bold),
                 ForeColor = Color.FromArgb(47, 111, 237),
@@ -142,7 +146,6 @@ namespace Task_Mangement
                 Visible = false
             };
 
-            plnWorkFlow.Controls.Add(btnRefreshBoard);
             plnWorkFlow.Controls.Add(btnCancelBoard);
             plnWorkFlow.Controls.Add(pbAsyncBoard);
             plnWorkFlow.Controls.Add(lblAsyncStatus);
@@ -165,15 +168,8 @@ namespace Task_Mangement
                 {
                     rightCursor -= btnCancelBoard.Width;
                     btnCancelBoard.Left = rightCursor;
-                    rightCursor -= 8;
+                    rightCursor -= 10;
                 }
-            }
-
-            if (btnRefreshBoard != null)
-            {
-                rightCursor -= btnRefreshBoard.Width;
-                btnRefreshBoard.Left = rightCursor;
-                rightCursor -= 10;
             }
 
             cmbProject.Top = 31;
@@ -247,7 +243,6 @@ namespace Task_Mangement
         private void SetBoardBusyState(bool busy, bool showProgressUi)
         {
             _isLoadingBoard = busy;
-            btnRefreshBoard.Enabled = !busy;
             cmbProject.Enabled = !busy;
             LayoutBoardColumns(showProgressUi: busy && showProgressUi);
         }
@@ -369,7 +364,7 @@ namespace Task_Mangement
 
             SetBoardBusyState(true, showProgressUi);
             if (showProgressUi)
-                UpdateStatusSafely(20, "Refreshing (20%)...", Color.FromArgb(47, 111, 237));
+                UpdateStatusSafely(20, "Updating (20%)...", Color.FromArgb(47, 111, 237));
 
             IProgress<BoardProgressInfo> progress = new Progress<BoardProgressInfo>(info =>
             {
@@ -400,7 +395,7 @@ namespace Task_Mangement
             catch (OperationCanceledException)
             {
                 if (showProgressUi)
-                    MessageBox.Show("Board refresh was cancelled.", "Cancelled", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    MessageBox.Show("Board update was cancelled.", "Cancelled", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             }
             catch (SqlException ex)
             {
@@ -787,6 +782,19 @@ namespace Task_Mangement
                         }
                     }
                 });
+
+                if (task.ProjectID.HasValue)
+                {
+                    string eventType = newStatus.Equals("Done", StringComparison.OrdinalIgnoreCase)
+                        ? "TASK_COMPLETED"
+                        : "TASK_UPDATED";
+                    await NetworkClientManager.SendEventAsync(
+                        eventType,
+                        0,
+                        $"Task Moved to {newStatus}",
+                        $"\"{task.Title}\" ({task.ProjectName}) is now {newStatus}"
+                    );
+                }
             }
             catch (SqlException ex)
             {
@@ -901,6 +909,10 @@ namespace Task_Mangement
 
         protected override void OnFormClosing(FormClosingEventArgs e)
         {
+            if (_workflowTcpHandler != null)
+            {
+                NetworkClientManager.MessageReceived -= _workflowTcpHandler;
+            }
             _loadCts?.Cancel();
             _loadCts?.Dispose();
             base.OnFormClosing(e);

@@ -1,3 +1,4 @@
 <Solution>
   <Project Path="Task-Mangement/Task-Mangement.csproj" Id="ef196f20-99c0-4cf3-bbe3-d20f689a0e6b" />
+  <Project Path="TaskifyServer/TaskifyServer.csproj" Id="20dfaa6b-2dce-4a70-8e80-bde44357045a" />
 </Solution>

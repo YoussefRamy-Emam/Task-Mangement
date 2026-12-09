@@ -193,6 +193,13 @@
     <Compile Include="MainBarForm.Designer.cs">
       <DependentUpon>MainBarForm.cs</DependentUpon>
     </Compile>
+    <Compile Include="NetworkClientManager.cs" />
+    <Compile Include="NetworkForm.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="NetworkForm.Designer.cs">
+      <DependentUpon>NetworkForm.cs</DependentUpon>
+    </Compile>
     <Compile Include="New Project Task.cs">
       <SubType>Form</SubType>
     </Compile>
