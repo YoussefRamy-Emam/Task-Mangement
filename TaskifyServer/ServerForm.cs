@@ -23,6 +23,9 @@ namespace TaskifyServer
         private readonly List<ClientSession> _connectedClients = new List<ClientSession>();
         private readonly object _clientsLock = new object();
 
+        private readonly Dictionary<string, string> _pendingOtps = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+
         private class ClientSession
         {
             public int SessionId { get; set; }
@@ -201,6 +204,8 @@ namespace TaskifyServer
 
         private async Task ProcessIncomingMessageAsync(ClientSession sender, string message)
         {
+
+
             // تنسيق الرسالة: TYPE|SENDER_NAME|TARGET_USER_ID|TITLE|DETAILS
             string[] parts = message.Split(new[] { '|' }, 5);
             string msgType = parts.Length > 0 ? parts[0].Trim() : "UNKNOWN";
@@ -219,6 +224,42 @@ namespace TaskifyServer
                 AppendLog($"[IDENTIFIED] Session #{sender.SessionId} is {sender.UserName} (UserID={sender.UserId})");
 
                 await SendToSingleClientAsync(sender, $"ACK|Server|{sender.UserId}|Registered|Authenticated as {sender.UserName}");
+                return;
+            }
+
+            if (msgType.Equals("OTP_REQUEST", StringComparison.OrdinalIgnoreCase))
+            {
+                string email = senderName.Trim();
+                string otpCode = new Random().Next(100000, 999999).ToString();
+
+                lock (_clientsLock)
+                {
+                    _pendingOtps[email] = otpCode;
+                }
+
+                AppendLog($"[OTP GENERATED] Code for {email} is: {otpCode}");
+                await SendToSingleClientAsync(sender, $"OTP_SENT|Server|0|{email}|{otpCode}");
+                return;
+            }
+
+            if (msgType.Equals("OTP_VERIFY", StringComparison.OrdinalIgnoreCase))
+            {
+                string email = senderName.Trim();
+                string enteredCode = details.Trim();
+                bool isValid = false;
+
+                lock (_clientsLock)
+                {
+                    if (_pendingOtps.TryGetValue(email, out string savedCode) && savedCode == enteredCode)
+                    {
+                        isValid = true;
+                        _pendingOtps.Remove(email);
+                    }
+                }
+
+                string status = isValid ? "VALID" : "INVALID";
+                AppendLog($"[OTP VERIFY] {email} -> {status}");
+                await SendToSingleClientAsync(sender, $"OTP_RESULT|Server|0|{email}|{status}");
                 return;
             }
 
@@ -458,6 +499,7 @@ namespace TaskifyServer
             grpClients.Text = $"Connected Clients ({items.Count})";
         }
 
+
         private void AppendLog(string message)
         {
             if (this.IsDisposed || !this.IsHandleCreated) return;
@@ -501,4 +543,5 @@ namespace TaskifyServer
             }
         }
     }
+
 }
