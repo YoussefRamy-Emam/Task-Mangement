@@ -224,7 +224,9 @@ $timer.Add_Tick({
         }
 
         $restoreRes = Run-HiddenProcess $nugetExe "restore $restoreTarget -NonInteractive" 20 50 "Restoring NuGet packages (first-time setup)..."
-        if ($restoreRes.ExitCode -ne 0) {
+        $packagesRestored = (Test-Path $checkTuple) -and (Test-Path $checkSql)
+
+        if ($restoreRes.ExitCode -ne 0 -and -not $packagesRestored) {
             $form.TopMost = $false
             [System.Windows.Forms.MessageBox]::Show("NuGet Restore failed:`n`n$($restoreRes.Error)`n$($restoreRes.Output)", "Restore Error", "OK", "Error")
             $form.Close()
@@ -245,7 +247,6 @@ $timer.Add_Tick({
 
     $serverExe = Join-Path $RootDir "TaskifyServer\bin\Debug\TaskifyServer.exe"
     $clientExe = Join-Path $RootDir "Task-Mangement\bin\Debug\Task-Mangement.exe"
-    $buildStartTime = Get-Date
 
     $buildRes = Run-HiddenProcess $msbuild "`"$($slnFile.FullName)`" /p:Configuration=Debug /nologo /clp:ErrorsOnly" 50 85 "Building Taskify (Server + Client)..."
 

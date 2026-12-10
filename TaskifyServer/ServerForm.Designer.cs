@@ -102,9 +102,9 @@ namespace TaskifyServer
             this.lblServerStatus.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(220)))), ((int)(((byte)(38)))), ((int)(((byte)(38)))));
             this.lblServerStatus.Font = new System.Drawing.Font("Segoe UI", 9.5F, System.Drawing.FontStyle.Bold);
             this.lblServerStatus.ForeColor = System.Drawing.Color.White;
-            this.lblServerStatus.Location = new System.Drawing.Point(1657, 22);
+            this.lblServerStatus.Location = new System.Drawing.Point(815, 22);
             this.lblServerStatus.Name = "lblServerStatus";
-            this.lblServerStatus.Size = new System.Drawing.Size(286, 36);
+            this.lblServerStatus.Size = new System.Drawing.Size(259, 36);
             this.lblServerStatus.TabIndex = 2;
             this.lblServerStatus.Text = "● Status: Stopped";
             this.lblServerStatus.TextAlign = System.Drawing.ContentAlignment.MiddleCenter;
@@ -177,7 +177,7 @@ namespace TaskifyServer
             // 
             // grpClients
             // 
-            this.grpClients.Anchor = ((System.Windows.Forms.AnchorStyles)(((System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Bottom) 
+            this.grpClients.Anchor = ((System.Windows.Forms.AnchorStyles)(((System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Bottom)
             | System.Windows.Forms.AnchorStyles.Left)));
             this.grpClients.Controls.Add(this.lstConnectedClients);
             this.grpClients.Font = new System.Drawing.Font("Segoe UI", 10F, System.Drawing.FontStyle.Bold);
@@ -202,8 +202,8 @@ namespace TaskifyServer
             // 
             // grpLogs
             // 
-            this.grpLogs.Anchor = ((System.Windows.Forms.AnchorStyles)((((System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Bottom) 
-            | System.Windows.Forms.AnchorStyles.Left) 
+            this.grpLogs.Anchor = ((System.Windows.Forms.AnchorStyles)((((System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Bottom)
+            | System.Windows.Forms.AnchorStyles.Left)
             | System.Windows.Forms.AnchorStyles.Right)));
             this.grpLogs.Controls.Add(this.lstServerLogs);
             this.grpLogs.Controls.Add(this.btnClearLogs);
@@ -218,8 +218,8 @@ namespace TaskifyServer
             // 
             // lstServerLogs
             // 
-            this.lstServerLogs.Anchor = ((System.Windows.Forms.AnchorStyles)((((System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Bottom) 
-            | System.Windows.Forms.AnchorStyles.Left) 
+            this.lstServerLogs.Anchor = ((System.Windows.Forms.AnchorStyles)((((System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Bottom)
+            | System.Windows.Forms.AnchorStyles.Left)
             | System.Windows.Forms.AnchorStyles.Right)));
             this.lstServerLogs.BorderStyle = System.Windows.Forms.BorderStyle.FixedSingle;
             this.lstServerLogs.Font = new System.Drawing.Font("Consolas", 9.2F);
@@ -271,12 +271,12 @@ namespace TaskifyServer
             // 
             // txtBroadcastMessage
             // 
-            this.txtBroadcastMessage.Anchor = ((System.Windows.Forms.AnchorStyles)(((System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Left) 
+            this.txtBroadcastMessage.Anchor = ((System.Windows.Forms.AnchorStyles)(((System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Left)
             | System.Windows.Forms.AnchorStyles.Right)));
             this.txtBroadcastMessage.Font = new System.Drawing.Font("Segoe UI", 10F);
             this.txtBroadcastMessage.Location = new System.Drawing.Point(166, 19);
             this.txtBroadcastMessage.Name = "txtBroadcastMessage";
-            this.txtBroadcastMessage.Size = new System.Drawing.Size(919, 30);
+            this.txtBroadcastMessage.Size = new System.Drawing.Size(725, 30);
             this.txtBroadcastMessage.TabIndex = 1;
             // 
             // btnSendBroadcast
@@ -289,7 +289,7 @@ namespace TaskifyServer
             this.btnSendBroadcast.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
             this.btnSendBroadcast.Font = new System.Drawing.Font("Segoe UI", 9.5F, System.Drawing.FontStyle.Bold);
             this.btnSendBroadcast.ForeColor = System.Drawing.Color.White;
-            this.btnSendBroadcast.Location = new System.Drawing.Point(1773, 16);
+            this.btnSendBroadcast.Location = new System.Drawing.Point(905, 16);
             this.btnSendBroadcast.Name = "btnSendBroadcast";
             this.btnSendBroadcast.Size = new System.Drawing.Size(169, 36);
             this.btnSendBroadcast.TabIndex = 2;

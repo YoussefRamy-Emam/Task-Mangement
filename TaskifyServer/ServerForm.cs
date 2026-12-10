@@ -44,6 +44,8 @@ namespace TaskifyServer
             InitializeComponent();
         }
 
+
+
         private void btnStartServer_Click(object sender, EventArgs e)
         {
             if (_isRunning)
@@ -483,6 +485,16 @@ namespace TaskifyServer
 
         private void ServerForm_Load(object sender, EventArgs e)
         {
+            txtBroadcastMessage.KeyDown += (s, ev) =>
+            {
+                if (ev.KeyCode == Keys.Enter)
+                {
+                    ev.SuppressKeyPress = true;
+                    if (btnSendBroadcast.Enabled)
+                        btnSendBroadcast_Click(btnSendBroadcast, EventArgs.Empty);
+                }
+            };
+
             if (!_isRunning)
             {
                 btnStartServer_Click(btnStartServer, EventArgs.Empty);
