@@ -26,12 +26,10 @@ $form.FormBorderStyle = "None"
 $form.BackColor = [System.Drawing.Color]::FromArgb(27, 37, 64)
 $form.TopMost = $true
 
-# أيقونة نافذة التحميل
 if (Test-Path $iconPath) {
     $form.Icon = New-Object System.Drawing.Icon($iconPath)
 }
 
-# عنوان التطبيق
 $lblTitle = New-Object System.Windows.Forms.Label
 $lblTitle.Text = "Taskify"
 $lblTitle.Font = New-Object System.Drawing.Font("Segoe UI", 24, [System.Drawing.FontStyle]::Bold)
@@ -40,7 +38,6 @@ $lblTitle.AutoSize = $true
 $lblTitle.Location = New-Object System.Drawing.Point(32, 28)
 $form.Controls.Add($lblTitle)
 
-# وصف فرعي
 $lblSub = New-Object System.Windows.Forms.Label
 $lblSub.Text = "Real-Time Team & Task Management System"
 $lblSub.Font = New-Object System.Drawing.Font("Segoe UI", 9.5)
@@ -49,7 +46,6 @@ $lblSub.AutoSize = $true
 $lblSub.Location = New-Object System.Drawing.Point(35, 76)
 $form.Controls.Add($lblSub)
 
-# نص حالة التحميل
 $lblStatus = New-Object System.Windows.Forms.Label
 $lblStatus.Text = "Initializing environment..."
 $lblStatus.Font = New-Object System.Drawing.Font("Segoe UI", 9.5)
@@ -58,7 +54,6 @@ $lblStatus.Size = New-Object System.Drawing.Size(415, 22)
 $lblStatus.Location = New-Object System.Drawing.Point(35, 132)
 $form.Controls.Add($lblStatus)
 
-# شريط التحميل (ProgressBar)
 $progress = New-Object System.Windows.Forms.ProgressBar
 $progress.Location = New-Object System.Drawing.Point(35, 160)
 $progress.Size = New-Object System.Drawing.Size(410, 14)
@@ -66,53 +61,89 @@ $progress.Style = "Marquee"
 $progress.MarqueeAnimationSpeed = 25
 $form.Controls.Add($progress)
 
-# مؤقت تشغيل البناء في الخلفية بدون تجميد شاشة التحميل
-$timer = New-Object System.Windows.Forms.Timer
-$timer.Interval = 300
-$timer.Add_Tick({
-    $timer.Stop()
-    $lblStatus.Text = "Restoring packages & building Taskify (Server + Client)..."
-    [System.Windows.Forms.Application]::DoEvents()
-
-    # البحث التلقائي عن MSBuild
-    $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
-    $msbuild = $null
-    if (Test-Path $vswhere) {
-        $msbuild = & $vswhere -latest -requires Microsoft.Component.MSBuild -find "MSBuild\**\Bin\MSBuild.exe" | Select-Object -First 1
-    }
-
-    # تنفيذ البناء في الخلفية
+# دالة مساعدة لتشغيل العمليات في الخلفية بدون تجميد الشاشة
+function Run-HiddenProcess($fileName, $arguments) {
     $psi = New-Object System.Diagnostics.ProcessStartInfo
+    $psi.FileName = $fileName
+    $psi.Arguments = $arguments
+    $psi.WorkingDirectory = $RootDir
     $psi.CreateNoWindow = $true
     $psi.UseShellExecute = $false
     $psi.RedirectStandardOutput = $true
     $psi.RedirectStandardError = $true
-
-    if ($msbuild -and (Test-Path $msbuild)) {
-        $psi.FileName = $msbuild
-        $psi.Arguments = "/t:Restore,Build /p:Configuration=Debug /nologo /verbosity:minimal"
-    } else {
-        $psi.FileName = "dotnet"
-        $psi.Arguments = "build --configuration Debug"
-    }
 
     $proc = [System.Diagnostics.Process]::Start($psi)
     while (-not $proc.HasExited) {
         [System.Windows.Forms.Application]::DoEvents()
         Start-Sleep -Milliseconds 50
     }
+    return @{
+        ExitCode = $proc.ExitCode
+        Output   = $proc.StandardOutput.ReadToEnd()
+        Error    = $proc.StandardError.ReadToEnd()
+    }
+}
 
-    if ($proc.ExitCode -ne 0) {
-        $errOutput = $proc.StandardError.ReadToEnd()
-        if ([string]::IsNullOrWhiteSpace($errOutput)) {
-            $errOutput = $proc.StandardOutput.ReadToEnd()
+$timer = New-Object System.Windows.Forms.Timer
+$timer.Interval = 300
+$timer.Add_Tick({
+    $timer.Stop()
+
+    # 1. التأكد من وجود حزم NuGet (packages.config) واستعادتها تلقائياً
+    $slnFile = Get-ChildItem -Path $RootDir -Filter "*.sln" | Select-Object -First 1
+    $packagesDir = Join-Path $RootDir "packages"
+
+    if ($slnFile -and -not (Test-Path $packagesDir)) {
+        $lblStatus.Text = "Downloading NuGet & restoring missing packages..."
+        [System.Windows.Forms.Application]::DoEvents()
+
+        $nugetExe = Join-Path $env:TEMP "nuget.exe"
+        if (-not (Test-Path $nugetExe)) {
+            try {
+                [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+                Invoke-WebRequest -Uri "https://dist.nuget.org/win-x86-commandline/latest/nuget.exe" -OutFile $nugetExe -UseBasicParsing
+            } catch {
+                $form.TopMost = $false
+                [System.Windows.Forms.MessageBox]::Show("Failed to download nuget.exe. Please check your internet connection or open the .sln file in Visual Studio and click 'Restore NuGet Packages'.", "NuGet Error", "OK", "Error")
+                $form.Close()
+                return
+            }
         }
+
+        $restoreRes = Run-HiddenProcess $nugetExe "restore `"$($slnFile.FullName)`""
+        if ($restoreRes.ExitCode -ne 0) {
+            $form.TopMost = $false
+            [System.Windows.Forms.MessageBox]::Show("NuGet Restore failed:`n`n$($restoreRes.Error)`n$($restoreRes.Output)", "Restore Error", "OK", "Error")
+            $form.Close()
+            return
+        }
+    }
+
+    # 2. البحث عن MSBuild وبناء الحل بالكامل
+    $lblStatus.Text = "Building Taskify (Server + Client)..."
+    [System.Windows.Forms.Application]::DoEvents()
+
+    $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+    $msbuild = $null
+    if (Test-Path $vswhere) {
+        $msbuild = & $vswhere -latest -requires Microsoft.Component.MSBuild -find "MSBuild\**\Bin\MSBuild.exe" | Select-Object -First 1
+    }
+
+    if ($msbuild -and (Test-Path $msbuild)) {
+        $buildRes = Run-HiddenProcess $msbuild "`"$($slnFile.FullName)`" /p:Configuration=Debug /nologo /verbosity:minimal"
+    } else {
+        $buildRes = Run-HiddenProcess "dotnet" "build `"$($slnFile.FullName)`" --configuration Debug"
+    }
+
+    if ($buildRes.ExitCode -ne 0) {
+        $errOutput = if ([string]::IsNullOrWhiteSpace($buildRes.Error)) { $buildRes.Output } else { $buildRes.Error }
         $form.TopMost = $false
         [System.Windows.Forms.MessageBox]::Show("Build failed. Please check Visual Studio Error List.`n`n$errOutput", "Taskify Build Error", "OK", "Error")
         $form.Close()
         return
     }
 
+    # 3. تشغيل السيرفر ثم العميل
     $lblStatus.Text = "Starting Taskify TCP Server..."
     [System.Windows.Forms.Application]::DoEvents()
 
