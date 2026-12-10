@@ -65,22 +65,46 @@ namespace Task_Mangement
             parentContainer.Controls.Add(_lblProject);
             parentContainer.Controls.Add(_cmbProject);
 
-            // إزاحة Type و Message و Send لليمين لإفساح مكان لقائمة Project
+            // إزاحة Type و Message لليمين
             int shiftX = 265;
             foreach (Control c in parentContainer.Controls)
             {
-                if (c == _lblProject || c == _cmbProject) continue;
-
-                if (c == txtMessage)
-                {
-                    c.Left += shiftX;
-                    c.Width = Math.Max(160, c.Width - shiftX);
-                }
-                else if (c != btnSendMsg)
-                {
-                    c.Left += shiftX;
-                }
+                if (c == _lblProject || c == _cmbProject || c == btnSendMsg) continue;
+                c.Left += shiftX;
             }
+
+            txtMessage.Anchor = AnchorStyles.Top | AnchorStyles.Left;
+            btnSendMsg.Anchor = AnchorStyles.Top | AnchorStyles.Left;
+            btnSendMsg.Visible = true;
+            btnSendMsg.BringToFront();
+
+            Action layoutMessageRow = () =>
+            {
+                if (pnlNetworkMain == null || pnlNetworkMain.IsDisposed) return;
+
+                // العرض الفعلي للمساحة الظاهرة داخل MainBarForm
+                int visibleContainerWidth = pnlNetworkMain.ClientSize.Width - (grpMessage.Left * 2);
+                if (visibleContainerWidth <= 400) return;
+
+                grpMessage.Width = visibleContainerWidth;
+
+                int btnWidth = 135;
+                int rightMargin = 16;
+                int gap = 10;
+
+                int btnLeft = grpMessage.ClientSize.Width - btnWidth - rightMargin;
+                if (btnLeft < txtMessage.Left + 120)
+                    btnLeft = txtMessage.Left + 120;
+
+                txtMessage.Width = btnLeft - txtMessage.Left - gap;
+                btnSendMsg.Location = new Point(btnLeft, txtMessage.Top - 3);
+                btnSendMsg.Size = new Size(btnWidth, 34);
+            };
+
+            // إعادة ضبط المقاسات فور إلحاق اللوحة في MainBarForm وعند تغيير حجم النافذة
+            pnlNetworkMain.ParentChanged += (s, e) => layoutMessageRow();
+            pnlNetworkMain.Resize += (s, e) => layoutMessageRow();
+            layoutMessageRow();
         }
 
         private async Task LoadUserProjectsAsync()
@@ -136,6 +160,9 @@ namespace Task_Mangement
             txtServerIp.Text = NetworkClientManager.ServerIp;
             txtServerPort.Text = NetworkClientManager.ServerPort.ToString();
 
+            if (cmbMsgType.Items.Count > 0 && cmbMsgType.SelectedIndex < 0)
+                cmbMsgType.SelectedIndex = 0;
+
             lstClientLog.Items.Clear();
             foreach (string entry in NetworkClientManager.GetLogsSnapshot())
             {
@@ -158,6 +185,15 @@ namespace Task_Mangement
             {
                 NetworkClientManager.ConnectionStatusChanged -= OnNetworkStatusChanged;
                 NetworkClientManager.LogAdded -= OnNetworkLogAdded;
+            };
+
+            txtMessage.KeyDown += (s, e) =>
+            {
+                if (e.KeyCode == Keys.Enter && btnSendMsg.Enabled)
+                {
+                    e.SuppressKeyPress = true;
+                    btnSendMsg_Click(btnSendMsg, EventArgs.Empty);
+                }
             };
         }
 
@@ -367,6 +403,11 @@ namespace Task_Mangement
         private void btnClearClientLog_Click(object sender, EventArgs e)
         {
             lstClientLog.Items.Clear();
+        }
+
+        private void NetworkForm_Load(object sender, EventArgs e)
+        {
+
         }
     }
 }

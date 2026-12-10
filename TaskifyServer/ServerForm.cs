@@ -95,6 +95,7 @@ namespace TaskifyServer
                 while (!token.IsCancellationRequested && _isRunning)
                 {
                     TcpClient tcpClient = await _listener.AcceptTcpClientAsync();
+                    tcpClient.NoDelay = true;
 
                     int sessionId = Interlocked.Increment(ref _clientCounter);
                     string remoteEp = tcpClient.Client.RemoteEndPoint?.ToString() ?? "Unknown";
@@ -275,7 +276,14 @@ namespace TaskifyServer
             }
 
             if (targets.Count > 0)
+            {
                 AppendLog($"[ROUTED] Delivered notification to UserID={targetUserId} ({targets.Count} active session(s)).");
+            }
+            else
+            {
+                // إذا كان العضو المستهدف غير متصل حالياً، نبث الإشارة لباقي أعضاء الفريق المتصلين لتحديث لوحاتهم
+                await BroadcastToOtherClientsAsync(excludeSessionId, payload);
+            }
         }
 
         private async Task BroadcastToOtherClientsAsync(int excludeSessionId, string payload)
@@ -471,6 +479,14 @@ namespace TaskifyServer
         {
             StopServerGracefully();
             base.OnFormClosing(e);
+        }
+
+        private void ServerForm_Load(object sender, EventArgs e)
+        {
+            if (!_isRunning)
+            {
+                btnStartServer_Click(btnStartServer, EventArgs.Empty);
+            }
         }
     }
 }

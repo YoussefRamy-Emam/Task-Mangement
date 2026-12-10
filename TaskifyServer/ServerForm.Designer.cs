@@ -312,6 +312,7 @@ namespace TaskifyServer
             this.Name = "ServerForm";
             this.StartPosition = System.Windows.Forms.FormStartPosition.CenterScreen;
             this.Text = "Taskify TCP Server - Real-Time Hub";
+            this.Load += new System.EventHandler(this.ServerForm_Load);
             this.pnlHeader.ResumeLayout(false);
             this.pnlHeader.PerformLayout();
             this.pnlControls.ResumeLayout(false);

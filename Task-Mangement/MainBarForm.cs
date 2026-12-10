@@ -111,7 +111,9 @@ namespace Task_Mangement
             lblEmail.Top = btnSignOut.Top - lblEmail.Height - 12;
             lblUserName.Top = lblEmail.Top - lblUserName.Height - 6;
         }
-
+        /// <summary>
+        /// /////////////////////
+        /// </summary>
         public async void UpdateNotificationBadge()
         {
             await UpdateNotificationBadgeAsync();
@@ -164,7 +166,6 @@ namespace Task_Mangement
 
         private void MainBarForm_Load(object sender, EventArgs e)
         {
-            // فارغة لمنع استدعاء Dashboard مرتين إذا كانت مربوطة في Designer
         }
 
         private void SetActiveButton(Button activeBtn)
